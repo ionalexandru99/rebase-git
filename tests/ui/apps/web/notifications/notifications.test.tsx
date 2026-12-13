@@ -111,6 +111,7 @@ describe("notifications", () => {
   });
 
   it("fills the progress ring before the title moves on", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
     await render(<Pull />);
     await page.getByRole("button", { name: "Start" }).click();
     await page.getByRole("button", { name: "Advance" }).click();
