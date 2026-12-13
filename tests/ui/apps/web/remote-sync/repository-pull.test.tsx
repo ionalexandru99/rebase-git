@@ -25,6 +25,7 @@ import {
   commitId,
   conflictedRebase,
   fetchStatus,
+  pullStash,
   repositoryId,
   repositoryRefs,
   repositoryScope,
@@ -265,7 +266,7 @@ describe("repository pull", () => {
   });
 
   it("restores a failed pull's stash in its original worktree", async () => {
-    const stash = { oid: commitId, worktreePath: "/linked" };
+    const stash = pullStash("/linked");
     const f = await fixture({
       failure: { _tag: "PullStashKept", stash, busy: true },
     });
@@ -300,7 +301,7 @@ describe("repository pull", () => {
       pulled: {
         outcome: "FastForwarded",
         stashKept: false,
-        movedToStash: { oid: commitId, worktreePath: "/linked" },
+        movedToStash: pullStash("/linked"),
       },
     });
     await f.pull();

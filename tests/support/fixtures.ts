@@ -27,7 +27,10 @@ import type { Comparison } from "#contracts/repository-comparison/compare-revisi
 import type { ChangeDiff } from "#contracts/repository-comparison/repository-comparison.contract.ts";
 import type { ConflictDocument } from "#contracts/repository-conflicts/repository-conflicts.contract.ts";
 import type { RepositoryOperation } from "#contracts/repository-operations/repository-operations.contract.ts";
-import type { RepositoryFetchStatus } from "#contracts/repository-pull/repository-pull.contract.ts";
+import type {
+  PullStash,
+  RepositoryFetchStatus,
+} from "#contracts/repository-pull/repository-pull.contract.ts";
 import type { ReflogEntry } from "#contracts/repository-reflog/repository-reflog.contract.ts";
 import type {
   BranchUpstream,
@@ -284,6 +287,10 @@ export function branchSettings(
     deleteSettledAfter: defaultDeleteSettledAfter,
     ...settings,
   };
+}
+
+export function pullStash(worktreePath: string): PullStash {
+  return { oid: commitId, worktreePath };
 }
 
 export function fetchStatus(
