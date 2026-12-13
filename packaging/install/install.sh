@@ -128,8 +128,9 @@ case "${SHELL:-sh}" in
     fi
     ;;
   */fish)
-    profile="$HOME/.config/fish/config.fish"
-    mkdir -p "$HOME/.config/fish"
+    fish_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish"
+    mkdir -p "$fish_dir"
+    profile="$fish_dir/config.fish"
     line='fish_add_path "$HOME/.local/bin"'
     ;;
   *) profile="$HOME/.profile" ;;

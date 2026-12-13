@@ -17,6 +17,24 @@ afterEach(async () => {
 });
 
 describe.skipIf(process.platform === "win32")("login shell PATH", () => {
+  it("adds the command to the configured fish profile", async () => {
+    const home = await mkdtemp(join(tmpdir(), "rebase fish "));
+    directories.add(home);
+    const config = join(home, "custom config");
+    const source = join(home, "app");
+    await mkdir(source);
+    await writeFile(join(source, "runtime.js"), "server");
+    vi.stubEnv("SHELL", "/usr/bin/fish");
+    vi.stubEnv("PATH", source);
+    vi.stubEnv("XDG_CONFIG_HOME", config);
+
+    await installDesktopRuntime(home, source, "1.0.0");
+
+    expect(
+      await readFile(join(config, "fish", "config.fish"), "utf8"),
+    ).toContain('fish_add_path "$HOME/.local/bin"');
+  });
+
   it("puts the login shell PATH ahead of the inherited one and ignores shell startup output", async () => {
     const directory = await mkdtemp(join(tmpdir(), "rebase-login-shell-"));
     directories.add(directory);

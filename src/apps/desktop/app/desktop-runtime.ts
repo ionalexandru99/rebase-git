@@ -147,7 +147,12 @@ async function addToPath(home: string, bin: string) {
 }
 
 function shellProfile(home: string, shell: string) {
-  if (shell === "fish") return join(home, ".config", "fish", "config.fish");
+  if (shell === "fish")
+    return join(
+      process.env.XDG_CONFIG_HOME || join(home, ".config"),
+      "fish",
+      "config.fish",
+    );
   if (shell === "zsh") return join(process.env.ZDOTDIR ?? home, ".zshrc");
   if (shell !== "bash") return join(home, ".profile");
   if (process.platform !== "darwin") return join(home, ".bashrc");

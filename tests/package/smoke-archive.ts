@@ -41,6 +41,8 @@ const environment = {
   HOME: home,
   REBASE_RELEASE_BASE_URL: release.url,
   USERPROFILE: home,
+  XDG_CONFIG_HOME: join(home, ".config"),
+  ZDOTDIR: home,
 };
 const userPath = windows ? await readUserPath() : undefined;
 
