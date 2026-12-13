@@ -230,7 +230,7 @@ describe("ref editing", () => {
 
     await userEvent.keyboard("{Delete}");
     const warning = screen.getByRole("alertdialog", {
-      name: "Delete feature/spike",
+      name: "Delete 1 branch ref?",
     });
     await expect
       .element(warning)
@@ -282,8 +282,11 @@ describe("ref editing", () => {
       .element(screen.getByText("Deleted feature/merged"))
       .toBeVisible();
     const warning = screen.getByRole("alertdialog", {
-      name: "Delete 2 branches?",
+      name: "Delete 2 branch refs?",
     });
+    await expect
+      .element(warning.getByRole("list"))
+      .toHaveTextContent("feature/spikeLocalfeature/wipLocal");
     await expect
       .element(warning)
       .toMatchTextContent("Some of their commits exist nowhere else.");
@@ -372,9 +375,11 @@ describe("ref editing", () => {
     await screen.getByRole("menuitem", { name: "Both" }).click();
 
     const confirmation = screen.getByRole("alertdialog", {
-      name: "Delete feature/merged?",
+      name: "Delete 2 branch refs?",
     });
-    await expect.element(confirmation).toBeVisible();
+    await expect
+      .element(confirmation.getByRole("listitem"))
+      .toHaveTextContent("feature/mergedLocalOn origin");
     expect(environment.requested).not.toHaveBeenCalled();
     await confirmation
       .getByRole("button", { name: "Delete", exact: true })
@@ -465,8 +470,15 @@ describe("ref editing", () => {
     await screen.getByRole("menuitem", { name: "Delete" }).click();
     await screen.getByRole("menuitem", { name: "Both" }).click();
     const confirmation = screen.getByRole("alertdialog", {
-      name: "Delete 2 branches?",
+      name: "Delete 3 branch refs?",
     });
+    const targets = confirmation.getByRole("listitem");
+    await expect
+      .element(targets.nth(0))
+      .toHaveTextContent("feature/mergedLocalOn origin");
+    await expect
+      .element(targets.nth(1))
+      .toHaveTextContent("feature/spikeLocal");
     await expect
       .element(confirmation)
       .toMatchTextContent("Some of their commits exist nowhere else.");
@@ -479,12 +491,11 @@ describe("ref editing", () => {
       .toHaveBeenLastCalledWith("delete", {
         ...scope,
         branches: [
-          expect.objectContaining({
+          {
             local: { name: "feature/merged", target: main },
-          }),
-          expect.objectContaining({
-            local: { name: "feature/spike", target: spike },
-          }),
+            remote: { name: "feature/merged", remote: "origin", target: main },
+          },
+          { local: { name: "feature/spike", target: spike } },
         ],
         force: true,
       });
@@ -542,8 +553,11 @@ describe("ref editing", () => {
     await screen.getByRole("menuitem", { name: "Delete" }).click();
     await screen.getByRole("menuitem", { name: /^Local/ }).click();
     const confirmation = screen.getByRole("alertdialog", {
-      name: "Delete tag v1.0",
+      name: "Delete 1 tag?",
     });
+    await expect
+      .element(confirmation.getByRole("listitem"))
+      .toHaveTextContent("v1.0Local");
     expect(environment.requested).not.toHaveBeenCalledWith(
       "deleteTag",
       expect.anything(),
@@ -625,8 +639,13 @@ describe("ref editing", () => {
       .click({ button: "right" });
     await screen.getByRole("menuitem", { name: "Delete" }).click();
     await screen.getByRole("menuitem", { name: "On origin…" }).click();
-    await screen
-      .getByRole("alertdialog", { name: "Delete tag v0.9?" })
+    const confirmation = screen.getByRole("alertdialog", {
+      name: "Delete 1 tag?",
+    });
+    await expect
+      .element(confirmation.getByRole("listitem"))
+      .toHaveTextContent("v0.9On origin");
+    await confirmation
       .getByRole("button", { name: "Delete", exact: true })
       .click();
     expect(environment.requested).toHaveBeenLastCalledWith("deleteTag", {
@@ -652,7 +671,7 @@ describe("ref editing", () => {
     await screen.getByRole("menuitem", { name: "Delete" }).click();
     await screen.getByRole("menuitem", { name: /^Local/ }).click();
     await screen
-      .getByRole("alertdialog", { name: "Delete tag v0.9?" })
+      .getByRole("alertdialog", { name: "Delete 1 tag?" })
       .getByRole("button", { name: "Delete", exact: true })
       .click();
 
@@ -674,7 +693,7 @@ describe("ref editing", () => {
 
     await userEvent.keyboard("{Delete}");
     await screen
-      .getByRole("alertdialog", { name: "Delete tag v0.9" })
+      .getByRole("alertdialog", { name: "Delete 1 tag?" })
       .getByRole("button", { name: "Delete", exact: true })
       .click();
 
@@ -930,6 +949,7 @@ function refs(): RepositoryRefs {
       { name: "topic", target: main, worktreePath: topicPath },
     ],
     remoteBranches: [
+      { name: "feature/merged", remote: "fork", target: main },
       { name: "feature/merged", remote: "origin", target: main },
       { name: "main", remote: "origin", target: main },
       { name: "release", remote: "origin", target: main },
