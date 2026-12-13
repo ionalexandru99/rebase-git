@@ -17,6 +17,7 @@ import {
   commitInspection,
   conflictedRebase,
   mainPath,
+  operationStarted,
   repositoryChanges,
   repositoryOperation,
   repositoryRefs,
@@ -70,6 +71,9 @@ describe("drop and squash commits from the graph", () => {
       .element(confirmation)
       .toMatchTextContent("you'll need to force-push afterwards");
     await f.screen.getByRole("button", { name: "Drop 2 commits" }).click();
+    await expect
+      .element(f.screen.getByText("Dropped 2 commits from topic"))
+      .toBeVisible();
     await expect.poll(() => f.started).toHaveLength(1);
     expect(f.started[0]).toMatchObject({
       expectedHead: typo,
@@ -140,6 +144,13 @@ describe("drop and squash commits from the graph", () => {
     await f.row("Fix typo").click({ button: "right" });
 
     await f.screen.getByRole("menuitem", { name: "Squash 2 commits" }).click();
+    await expect
+      .element(
+        f.screen.getByText(
+          `Squashed commits into ${retry.slice(0, 8)} on topic`,
+        ),
+      )
+      .toBeVisible();
 
     await expect.poll(() => f.started).toHaveLength(1);
     expect(f.started[0]).toMatchObject({
@@ -211,10 +222,7 @@ async function renderDrop({
           ),
           respond(RepositoryOperationsApi.start, async (input) => {
             started.push(input);
-            return {
-              outcome: "Rebased" as const,
-              operation: repositoryOperation(),
-            };
+            return operationStarted("Rebased");
           }),
         ),
       },

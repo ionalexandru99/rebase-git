@@ -570,7 +570,7 @@ function Title({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="mr-auto flex min-w-0 items-center gap-2">
+    <div className="mr-auto flex min-w-0 items-center gap-x-2 gap-y-1 has-[output]:flex-wrap">
       <h1 className="min-w-0 max-w-48 truncate text-body font-semibold text-foreground">
         {repositoryName}
       </h1>
