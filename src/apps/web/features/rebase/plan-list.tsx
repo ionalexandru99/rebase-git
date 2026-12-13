@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PlanAction } from "#contracts/repository-operations/repository-operations.contract.ts";
 import {
   type Action,
@@ -55,6 +55,14 @@ export function PlanList({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<number>();
+  const activeCommit = rows[selected]?.commit;
+  const activeId =
+    activeCommit === undefined ? undefined : `rebase-plan-${activeCommit}`;
+  useLayoutEffect(() => {
+    const row = list.current?.children.item(selected);
+    if (row && row.id === activeId)
+      row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeId, selected]);
   const rowActions = (index: number): readonly Action[] => {
     const editable = rows[index]?.merge === false && !disabled;
     return [
@@ -109,7 +117,7 @@ export function PlanList({
       role="listbox"
       aria-label="Plan"
       tabIndex={0}
-      aria-activedescendant={`rebase-plan-${rows[selected]?.commit ?? ""}`}
+      aria-activedescendant={activeId}
       className="min-h-0 flex-1 overflow-auto py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       onKeyDown={onKeyDown}
     >
