@@ -212,6 +212,29 @@ describe("pushing branches", () => {
     expect(await f.tip(f.remote, "refs/heads/main")).toBe(remote);
   });
 
+  it("verifies a cancelled publication at the push URL and finishes tracking it", async () => {
+    const f = await fixture();
+    const destination = { remote: "origin", branch: "topic" };
+    await git(f.local, "remote", "set-branches", "origin", "main");
+    await git(f.local, "remote", "set-url", "origin", f.other);
+    await git(f.local, "remote", "set-url", "--push", "origin", f.remote);
+    await git(f.local, "switch", "-c", "topic");
+    const target = await commit(f.local, "published");
+    await git(f.local, "push", f.remote, "topic");
+
+    const verified = await f.service.verify({
+      ...f.scope,
+      destination,
+      publish: { branch: "topic", target },
+    });
+
+    expect(verified).toBe(target);
+    expect(await f.tip(f.local, "origin/topic")).toBe(target);
+    expect(await git(f.local, "config", "branch.topic.merge")).toBe(
+      "refs/heads/topic",
+    );
+  });
+
   it("reconciles the tracking branch after a cancelled push", async () => {
     const pushStarted = Promise.withResolvers<void>();
     let remote = "";

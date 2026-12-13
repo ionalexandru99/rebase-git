@@ -73,6 +73,14 @@ export const RepositoryPushApi = {
     success: RemoteBranchUpdated,
     failure: PushRejected,
   }),
+  verify: repositoryCommand("repositories/push/verify", {
+    request: WorktreeScope.extend({
+      destination: PushDestination,
+      publish: z.object({ branch: RefName, target: ObjectId }).exactOptional(),
+    }),
+    success: ObjectId.nullable(),
+    failure: PushRejected,
+  }),
   pushTags: repositoryCommand("repositories/push/tags", {
     request: PushTags,
     success: TagsPushed,

@@ -229,6 +229,18 @@ export function repositoryPushFeature(
         (input, git) => pushRemoteBranch(git, input),
       ),
       command(
+        RepositoryPushApi.verify,
+        {
+          name: "verify push",
+          locks: { refs: "wait" },
+          duringOperation: "proceed",
+        },
+        async ({ worktreePath, destination, publish }, git) => {
+          await requireDestination(git, worktreePath, destination);
+          return reconcileRemoteBranch(git, worktreePath, destination, publish);
+        },
+      ),
+      command(
         RepositoryPushApi.pushTags,
         { name: "push", locks: { refs: "wait" }, duringOperation: "proceed" },
         (input, git) => pushTagsToRemote(git, input),
