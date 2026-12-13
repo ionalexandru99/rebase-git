@@ -259,6 +259,31 @@ describe("conflicts in the Diffs tab", () => {
     ]);
   });
 
+  it("keeps a block resolution and its undo when whole-file replacement is cancelled", async () => {
+    const f = await fixture();
+    await page.getByRole("button", { name: "Accept incoming change" }).click();
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await expect.element(undo).toBeEnabled();
+
+    await page.getByRole("button", { name: "Whole file" }).click();
+    await page.getByRole("menuitem", { name: "Use current" }).click();
+    const prompt = page.getByRole("alertdialog");
+    await expect.element(prompt).toMatchTextContent(conflicted);
+    const cancel = prompt.getByRole("button", { name: "Cancel" });
+    await expect.element(cancel).toHaveFocus();
+    await cancel.click();
+
+    await expect.element(prompt).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Whole file" }))
+      .toHaveFocus();
+    expect(f.choices).toEqual([]);
+    await undo.click();
+    await expect
+      .poll(() => f.edits.at(-1)?.text)
+      .toBe(`${marker.join("\n")}\n`);
+  });
+
   it("confirms before marking a file with markers resolved", async () => {
     const f = await fixture();
     const resolve = page.getByRole("button", {
@@ -299,6 +324,14 @@ describe("conflicts in the Diffs tab", () => {
       .element(page.getByRole("menuitem", { name: "Use current" }))
       .not.toBeInTheDocument();
     await page.getByRole("menuitem", { name: "Keep deletion" }).click();
+    const prompt = page.getByRole("alertdialog");
+    await expect.element(prompt).toMatchTextContent(removed);
+    await prompt.getByRole("button", { name: "Cancel" }).click();
+    expect(f.choices).toEqual([]);
+
+    await page.getByRole("button", { name: "Whole file" }).click();
+    await page.getByRole("menuitem", { name: "Keep deletion" }).click();
+    await prompt.getByRole("button", { name: "Keep deletion" }).click();
     await expect.element(row(removed)).not.toBeInTheDocument();
     expect(f.choices).toEqual([
       expect.objectContaining({
@@ -314,6 +347,7 @@ describe("conflicts in the Diffs tab", () => {
     await row(logo).click();
     await page.getByRole("button", { name: "Whole file" }).click();
     await page.getByRole("menuitem", { name: "Use incoming" }).click();
+    await page.getByRole("button", { name: "Use incoming" }).click();
     await expect
       .element(page.getByText("The conflict changed on disk."))
       .toBeVisible();

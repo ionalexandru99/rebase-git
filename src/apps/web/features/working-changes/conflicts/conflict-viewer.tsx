@@ -57,7 +57,8 @@ export function ConflictViewer({
       <div className="flex shrink-0 justify-end border-border border-b p-2">
         {file ? (
           <WholeFileMenu
-            choices={file.choices}
+            key={file.revision}
+            file={file}
             disabled={!writable || view.busy || view.loading}
             onChoose={(choice) => conflicts.choose(file.path, choice)}
           />
