@@ -114,7 +114,10 @@ case ":$PATH:" in
 esac
 line='export PATH="$HOME/.local/bin:$PATH"'
 case "${SHELL:-sh}" in
-  */zsh) profile="$HOME/.zshrc" ;;
+  */zsh)
+    mkdir -p "${ZDOTDIR:-$HOME}"
+    profile="${ZDOTDIR:-$HOME}/.zshrc"
+    ;;
   */bash)
     profile="$HOME/.bashrc"
     if [ "$platform" = darwin ]; then
