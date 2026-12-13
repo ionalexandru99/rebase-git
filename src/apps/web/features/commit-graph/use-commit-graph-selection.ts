@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -33,7 +34,6 @@ const emptySelection: CommitGraphSelection = {
 export interface ResidentRows {
   readonly oidAt: (index: number) => string | undefined;
   readonly indexOf: (oid: string) => number | undefined;
-  readonly oids: () => readonly string[];
 }
 
 export function useCommitGraphSelection({
@@ -71,6 +71,10 @@ export function useCommitGraphSelection({
   const [selection, setSelection] = useState(emptySelection);
   const current = useRef(selection);
   const intent = useRef(0);
+  const selectingAll = useRef<{
+    request: number;
+    openMenu?: (oids: readonly string[]) => void;
+  } | null>(null);
   const activeChanged = useRef(onActiveCommitChange);
   useLayoutEffect(() => {
     activeChanged.current = onActiveCommitChange;
@@ -217,9 +221,23 @@ export function useCommitGraphSelection({
       update({ ...current.current, selectedOids: [] });
     } else if (modifier && event.key.toLowerCase() === "a") {
       event.preventDefault();
+      if (total === 0) return;
       onSelectionIntent?.();
-      intent.current += 1;
-      update({ ...current.current, selectedOids: resident.oids() });
+      const request = ++intent.current;
+      selectingAll.current = { request };
+      void oidsBetween(0, total - 1).then(
+        (oids) => {
+          if (request !== intent.current) return;
+          const menu = selectingAll.current?.openMenu;
+          selectingAll.current = null;
+          if (oids?.length !== total) return;
+          update({ ...current.current, selectedOids: oids });
+          menu?.(oids);
+        },
+        () => {
+          if (request === intent.current) selectingAll.current = null;
+        },
+      );
     }
   };
 
@@ -238,7 +256,10 @@ export function useCommitGraphSelection({
     );
   };
 
-  const selected = new Set(selection.selectedOids);
+  const selected = useMemo(
+    () => new Set(selection.selectedOids),
+    [selection.selectedOids],
+  );
   return {
     selection,
     selected,
@@ -246,7 +267,14 @@ export function useCommitGraphSelection({
     move,
     onKeyDown,
     onClick,
+    isSelectingAll: () => selectingAll.current?.request === intent.current,
+    withSelection: (openMenu: (oids: readonly string[]) => void) => {
+      const pending = selectingAll.current;
+      if (pending?.request === intent.current) pending.openMenu = openMenu;
+      else openMenu(current.current.selectedOids);
+    },
     cancel: () => {
+      selectingAll.current = null;
       intent.current += 1;
     },
   };
