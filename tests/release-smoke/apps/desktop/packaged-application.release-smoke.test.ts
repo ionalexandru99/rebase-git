@@ -4,7 +4,8 @@ import {
   spawn,
 } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { access, mkdir, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -66,6 +67,9 @@ packagedTest(
     await expect(window.getByRole("status")).toHaveText("Available");
     const env = await createTestEnvironment(application.home);
     env.PATH = binDirectory(application.home);
+    await access(
+      join(env.PATH, process.platform === "win32" ? "rebase.cmd" : "rebase"),
+    );
     const command =
       process.platform === "win32"
         ? (process.env.ComSpec ?? "cmd.exe")
@@ -146,10 +150,18 @@ async function createTestEnvironment(testHome: string) {
     mkdir(applicationData, { recursive: true }),
     mkdir(localApplicationData, { recursive: true }),
   ]);
-  const path = process.env.PATH;
+  const commands =
+    process.platform === "win32"
+      ? ["rebase.cmd", "rebase.exe", "rebase.bat"]
+      : ["rebase"];
+  const path = (process.env.PATH ?? "")
+    .split(delimiter)
+    .filter(
+      (dir) => dir && !commands.some((name) => existsSync(join(dir, name))),
+    );
   for (const key of Object.keys(environment))
     if (key.toLowerCase() === "path") delete environment[key];
-  environment.PATH = [binDirectory(testHome), path].join(delimiter);
+  environment.PATH = [binDirectory(testHome), ...path].join(delimiter);
   environment.BROWSER = "none";
   environment.ZDOTDIR = testHome;
   environment.APPDATA = applicationData;
