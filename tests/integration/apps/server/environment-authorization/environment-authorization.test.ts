@@ -118,12 +118,12 @@ describe("Environment authorization", () => {
     );
   });
 
-  it("replaces earlier grants with the same label when the pairing asks for it", async () => {
+  it("replaces earlier desktop grants without revoking the browser", async () => {
     const { authorization, context } = await openTestEnvironment();
     const browser = await pairDevice(authorization, "Browser");
     const earlierDesktop = await pairDevice(authorization, "Desktop");
     const pairing = authorization.createPairing({
-      replacesGrantsWithSameLabel: true,
+      client: "desktop",
     });
 
     const desktop = await authorization.exchangePairing({

@@ -1,119 +1,71 @@
-import { access, mkdtemp } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vite-plus/test";
-import {
-  type DesktopApplication,
-  type DesktopApplicationHost,
-  type DesktopWindowOptions,
-  startDesktopApplication,
-} from "#desktop/app/desktop-application.ts";
-import type { ManagedEnvironmentServer } from "#desktop/platform/environment/environment-supervisor.ts";
-import { startEnvironmentServer } from "#server/app/server/serve-environment.ts";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { loginShellPath } from "#desktop/app/desktop-application.ts";
+import { installDesktopRuntime } from "#desktop/app/desktop-runtime.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
-import { connectEnvironment } from "#web/platform/environment/environment-connection.ts";
 
 const directories = new Set<string>();
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(
     [...directories].map((directory) => removeTemporaryDirectory(directory)),
   );
   directories.clear();
 });
 
-describe("Electron application", () => {
-  it("starts one ready Environment server, loads the renderer, and stops cleanly", async () => {
-    const homeDirectory = await createTemporaryDirectory();
-    let application: DesktopApplication | undefined;
+describe.skipIf(process.platform === "win32")("login shell PATH", () => {
+  it("puts the login shell PATH ahead of the inherited one and ignores shell startup output", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "rebase-login-shell-"));
+    directories.add(directory);
+    const shell = join(directory, "shell");
+    await writeFile(
+      shell,
+      '#!/bin/sh\necho "Welcome back"\nPATH=/opt/homebrew/bin:/usr/bin exec /bin/sh -c "$2"\n',
+    );
+    await chmod(shell, 0o755);
 
-    try {
-      const renderer = {
-        type: "url" as const,
-        url: "http://127.0.0.1:4173",
-      };
-      const host = new TestDesktopHost();
-      let serverStarts = 0;
-      application = await startDesktopApplication({
-        host,
-        renderer,
-        startEnvironment: async () => {
-          serverStarts += 1;
-          return startEnvironmentInProcess(homeDirectory);
-        },
-      });
-      const firstWindow = host.windows[0];
+    const path = await loginShellPath(shell, "/usr/bin:/bin");
 
-      expect(firstWindow).toMatchObject({ renderer });
-      expect(firstWindow?.credential).toMatch(/^rebase\.v1\./);
-      expect(serverStarts).toBe(1);
+    expect(path).toBe("/opt/homebrew/bin:/usr/bin:/bin");
+  });
 
-      await application.activate();
-      expect(host.windows).toHaveLength(1);
+  it("keeps the inherited PATH when the login shell cannot start", async () => {
+    const path = await loginShellPath("/missing/shell", "/usr/bin:/bin");
 
-      host.openWindowCount = 0;
-      await application.activate();
-      expect(host.windows).toHaveLength(2);
-      expect(host.windows[1]?.environmentOrigin).toBe(
-        firstWindow?.environmentOrigin,
-      );
-      expect(host.windows[1]?.credential).toBe(firstWindow?.credential);
-      await expect(
-        connectEnvironment(
-          firstWindow?.environmentOrigin ?? "",
-          { type: "bearer", value: host.windows[1]?.credential ?? "" },
-          { changed: () => {} },
-        ).then((connection) => {
-          connection.close();
-          return connection;
-        }),
-      ).resolves.toHaveProperty("environmentId");
-      expect(serverStarts).toBe(1);
-
-      await application.windowAllClosed();
-
-      expect(host.quitCalls).toBe(1);
-      await expect(
-        fetch(firstWindow?.environmentOrigin ?? ""),
-      ).rejects.toThrow();
-      await expect(
-        access(join(homeDirectory, ".rebase", "runtime", "runtime.json")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
-    } finally {
-      await application?.stop();
-    }
+    expect(path).toBe("/usr/bin:/bin");
   });
 });
 
-class TestDesktopHost implements DesktopApplicationHost {
-  readonly platform = "linux";
-  readonly windows: DesktopWindowOptions[] = [];
-  openWindowCount = 0;
-  quitCalls = 0;
-
-  hasOpenWindows() {
-    return this.openWindowCount > 0;
-  }
-
-  openWindow(options: DesktopWindowOptions) {
-    this.windows.push(options);
-    this.openWindowCount += 1;
-  }
-
-  quit() {
-    this.quitCalls += 1;
-  }
-}
-
-async function startEnvironmentInProcess(
-  home: string,
-): Promise<ManagedEnvironmentServer> {
-  const { close, ...server } = await startEnvironmentServer({ home });
-  return { ...server, stop: close };
-}
-
-async function createTemporaryDirectory() {
-  const directory = await mkdtemp(join(tmpdir(), "rebase-desktop-test-"));
-  directories.add(directory);
-  return directory;
-}
+describe("desktop command", () => {
+  it.each(["desktop", "standalone"])(
+    "keeps the standalone launcher when %s is installed first",
+    async (first) => {
+      const home = await mkdtemp(join(tmpdir(), "rebase desktop șț "));
+      directories.add(home);
+      const windows = process.platform === "win32";
+      const bin = join(home, windows ? ".rebase" : ".local", "bin");
+      const launcher = join(bin, windows ? "rebase.cmd" : "rebase");
+      vi.stubEnv("PATH", bin);
+      const source = join(home, "app");
+      await mkdir(source);
+      await writeFile(join(source, "runtime.js"), "first");
+      await mkdir(bin, { recursive: true });
+      if (first === "desktop") {
+        const installed = await installDesktopRuntime(home, source, "1.0.0");
+        expect(await readFile(installed.arguments[0] ?? "", "utf8")).toBe(
+          "first",
+        );
+        expect(await readFile(launcher, "utf8")).toContain("desktop");
+      }
+      await writeFile(launcher, "standalone");
+      await writeFile(join(source, "runtime.js"), "second");
+      const updated = await installDesktopRuntime(home, source, "1.0.1");
+      await removeTemporaryDirectory(source);
+      expect(await readFile(updated.arguments[0] ?? "", "utf8")).toBe("second");
+      expect(await readFile(launcher, "utf8")).toBe("standalone");
+    },
+  );
+});

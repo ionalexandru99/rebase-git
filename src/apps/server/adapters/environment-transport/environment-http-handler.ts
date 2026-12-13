@@ -9,6 +9,7 @@ import {
   environmentLocalPairingPath,
   environmentPairingExchangePath,
   environmentShutdownPath,
+  LocalPairingRequest,
 } from "#contracts/environment-authorization/environment-authorization.contract.ts";
 import { respondWithBrowserAsset } from "#server/adapters/browser-assets.ts";
 import {
@@ -75,7 +76,7 @@ async function respondToEnvironmentRequest(
     request.url === environmentLocalPairingPath ||
     request.url === environmentShutdownPath
   ) {
-    respondToControlRequest(request, response, authorization, control);
+    await respondToControlRequest(request, response, authorization, control);
     return;
   }
   const browserSession = request.url === environmentBrowserSessionPath;
@@ -100,11 +101,12 @@ async function respondToEnvironmentRequest(
     200,
     EnvironmentBrowserSession.parse({
       authorization: paired.authorization,
+      repositoryPath: paired.repositoryPath,
     }),
   );
 }
 
-function respondToControlRequest(
+async function respondToControlRequest(
   request: IncomingMessage,
   response: ServerResponse,
   authorization: EnvironmentAuthorization,
@@ -124,9 +126,17 @@ function respondToControlRequest(
     response.writeHead(202).end();
     return;
   }
-  const pairing = authorization.createPairing({
-    replacesGrantsWithSameLabel: false,
-  });
+  const body = await readRequestBody(request);
+  let launch: LocalPairingRequest;
+  try {
+    launch =
+      body.length === 0
+        ? { client: "browser" }
+        : LocalPairingRequest.parse(JSON.parse(body.toString("utf8")));
+  } catch {
+    throw rejected({ _tag: "InvalidMessage" });
+  }
+  const pairing = authorization.createPairing(launch);
   writeJson(
     response,
     200,

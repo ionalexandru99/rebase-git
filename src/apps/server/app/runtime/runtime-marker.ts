@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
   errorMessage,
@@ -12,7 +13,8 @@ const RuntimeMarker = z.object({
   controlToken: z.string(),
   host: z.string(),
   origin: z.string(),
-  pid: z.int(),
+  pid: z.int().positive(),
+  protocol: z.int().optional(),
   port: z.int(),
   startedAt: z.string(),
   version: z.string(),
@@ -24,6 +26,22 @@ export async function readRuntimeMarker(runtimePath: string) {
     return RuntimeMarker.parse(JSON.parse(await readFile(runtimePath, "utf8")));
   } catch {
     return undefined;
+  }
+}
+
+export async function acquireServerLock(directory: string) {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const lock = new DatabaseSync(join(directory, "server.lock"));
+  try {
+    lock.exec("BEGIN EXCLUSIVE");
+    return lock;
+  } catch (error) {
+    lock.close();
+    if (error instanceof Error && "errcode" in error && error.errcode === 5)
+      throw new Error(
+        "The Rebase data directory is already in use. Run rebase status to see the running server.",
+      );
+    throw error;
   }
 }
 

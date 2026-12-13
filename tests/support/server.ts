@@ -155,7 +155,7 @@ export async function openTestServer(overrides: EnvironmentOverrides = {}) {
   scope.defer(close);
   const owner = await exchangePairing(
     server.origin,
-    server.pairingUrl,
+    server.createPairingUrl(),
     "Owner",
   );
   const connect = async (

@@ -2,23 +2,23 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { watch } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { z } from "zod";
 import {
   EnvironmentLocalPairing,
   environmentLocalPairingPath,
   environmentShutdownPath,
+  type LocalPairingRequest,
 } from "#contracts/environment-authorization/environment-authorization.contract.ts";
+import { environmentProtocol } from "#contracts/environment-connection/environment-rpc.contract.ts";
 import {
   type RuntimeMarker,
   readRuntimeMarker,
 } from "#server/app/runtime/runtime-marker.ts";
 import { environmentPaths } from "#server/persistence/storage/environment-paths.ts";
 
-export const ServerReady = z.object({
-  origin: z.string(),
-  pairingUrl: z.string(),
-});
-export type ServerReady = z.infer<typeof ServerReady>;
+export interface ServerReady {
+  readonly origin: string;
+  readonly pairingUrl: string;
+}
 
 export type StopResult =
   | { readonly state: "not-running" }
@@ -27,6 +27,7 @@ export type StopResult =
 export interface ServerLaunch {
   readonly command: string;
   readonly arguments: readonly string[];
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 const startDeadlineMilliseconds = 20_000;
@@ -49,13 +50,30 @@ export async function findRunningServer(home: string) {
   return (await answers(marker.origin)) ? marker : undefined;
 }
 
-export async function openServer(home: string) {
-  const running = await findRunningServer(home);
-  if (running !== undefined) return requestPairing(running);
-  return startServer(home, {
-    command: process.execPath,
-    arguments: [process.argv[1] ?? ""],
-  });
+export async function openServer(
+  home: string,
+  launch: ServerLaunch,
+  request: LocalPairingRequest,
+): Promise<ServerReady> {
+  const marker =
+    (await findRunningServer(home)) ?? (await startServer(home, launch));
+  requireCompatible(marker);
+  const response = await controlRequest(
+    marker,
+    environmentLocalPairingPath,
+    request,
+  );
+  assertAccepted(marker, response);
+  const { pairingUrl } = EnvironmentLocalPairing.parse(await response.json());
+  const origin = browserOrigin(marker);
+  return { origin, pairingUrl: pairingUrl.replace(marker.origin, origin) };
+}
+
+function requireCompatible(marker: RuntimeMarker) {
+  if (marker.protocol !== environmentProtocol)
+    throw new Error(
+      `Rebase ${marker.version} (PID ${marker.pid}) is incompatible with this client. Finish any terminal jobs, run rebase stop, then reopen Rebase.`,
+    );
 }
 
 export async function startServer(home: string, launch: ServerLaunch) {
@@ -64,29 +82,36 @@ export async function startServer(home: string, launch: ServerLaunch) {
   await mkdir(dirname(logPath), { recursive: true });
   const log = await open(logPath, "a", 0o600);
   try {
-    return await untilReady(
+    await untilReady(
       spawn(launch.command, [...launch.arguments, "serve"], {
         cwd: home,
         detached: true,
-        env: { ...process.env, BROWSER: "none" },
+        env: { ...process.env, ...launch.env },
         stdio: ["ignore", log.fd, log.fd, "ipc"],
         windowsHide: true,
       }),
     );
+    const marker = await readRuntimeMarker(markerPath(home));
+    if (marker !== undefined) return marker;
+    throw new Error("Missing runtime marker.");
   } catch (cause) {
     const running = await untilMarker(home, deadline - Date.now(), () =>
       findRunningServer(home),
     );
-    if (running !== undefined) return requestPairing(running);
+    if (running !== undefined) return running;
     throw new Error(`Rebase could not start. See ${logPath}.`, { cause });
   } finally {
     await log.close();
   }
 }
 
-export async function stopServer(home: string): Promise<StopResult> {
+export async function stopServer(
+  home: string,
+  reason: "stop" | "update" = "stop",
+): Promise<StopResult> {
   const marker = await findRunningServer(home);
   if (marker === undefined) return { state: "not-running" };
+  if (reason === "update") requireCompatible(marker);
   const response = await controlRequest(marker, environmentShutdownPath);
   if (response.status === 404) return { state: "desktop", marker };
   assertAccepted(marker, response);
@@ -101,16 +126,21 @@ export async function stopServer(home: string): Promise<StopResult> {
   return { state: "stopped", marker };
 }
 
-async function requestPairing(marker: RuntimeMarker): Promise<ServerReady> {
-  const response = await controlRequest(marker, environmentLocalPairingPath);
-  assertAccepted(marker, response);
-  const { pairingUrl } = EnvironmentLocalPairing.parse(await response.json());
-  const origin = browserOrigin(marker);
-  return { origin, pairingUrl: pairingUrl.replace(marker.origin, origin) };
-}
-
-function controlRequest(marker: RuntimeMarker, path: string) {
+function controlRequest(
+  marker: RuntimeMarker,
+  path: string,
+  request?: LocalPairingRequest,
+) {
+  if (
+    marker.origin !== `http://127.0.0.1:${marker.port}` &&
+    marker.origin !== `http://[::1]:${marker.port}`
+  )
+    throw new Error(
+      `Rebase (PID ${marker.pid}) is listening on ${marker.host}. Stop it in its terminal before opening a local server.`,
+    );
   return fetch(`${marker.origin}${path}`, {
+    ...(request && { body: JSON.stringify(request) }),
+    redirect: "error",
     headers: { authorization: `Bearer ${marker.controlToken}` },
     method: "POST",
     signal: AbortSignal.timeout(requestDeadlineMilliseconds),
@@ -126,12 +156,12 @@ function assertAccepted(marker: RuntimeMarker, response: Response) {
 }
 
 function untilReady(child: ChildProcess) {
-  return new Promise<ServerReady>((resolve, reject) => {
-    const ready = (message: unknown) =>
+  return new Promise<void>((resolve, reject) => {
+    const ready = () =>
       settle(() => {
         child.disconnect();
         child.unref();
-        resolve(ServerReady.parse(message));
+        resolve();
       });
     const exited = (code: number | null) =>
       settle(() => reject(new Error(`The server exited with ${code}.`)));

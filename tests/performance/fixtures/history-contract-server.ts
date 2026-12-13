@@ -32,7 +32,7 @@ try {
         {
           body: JSON.stringify({
             label: "History contract fixture",
-            pairingMaterial: new URL(server.pairingUrl).hash.slice(1),
+            pairingMaterial: new URL(server.createPairingUrl()).hash.slice(1),
           }),
           headers: { "content-type": "application/json" },
           method: "POST",

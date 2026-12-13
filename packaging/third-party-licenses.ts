@@ -33,7 +33,6 @@ const vendoredNotices = fileURLToPath(
 const nodeEntryPoints = [
   "src/apps/server/cli.ts",
   "src/apps/desktop/main.ts",
-  "src/apps/desktop/platform/environment/environment-process.ts",
   "src/apps/desktop/preload.ts",
 ];
 

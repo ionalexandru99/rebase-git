@@ -8,6 +8,7 @@ import {
   type EnvironmentPairingExchanged,
   type ExchangeEnvironmentPairing,
   type InvalidGrant,
+  type LocalPairingRequest,
 } from "#contracts/environment-authorization/environment-authorization.contract.ts";
 import {
   type EnvironmentFeature,
@@ -52,15 +53,15 @@ export interface EnvironmentAuthorization {
   readonly authorize: (
     credential: string | undefined,
   ) => Promise<EnvironmentDeviceAuthorization>;
-  readonly createPairing: (pairing?: {
-    readonly replacesGrantsWithSameLabel?: boolean;
-  }) => {
+  readonly createPairing: (local?: LocalPairingRequest) => {
     readonly expiresAt: string;
     readonly material: string;
   };
   readonly exchangePairing: (
     exchange: ExchangeEnvironmentPairing,
-  ) => Promise<EnvironmentPairingExchanged>;
+  ) => Promise<
+    EnvironmentPairingExchanged & { repositoryPath?: string | undefined }
+  >;
   readonly revoke: (
     authorizationId: string,
   ) => Promise<EnvironmentAuthorizationRevoked>;
@@ -99,8 +100,7 @@ export function createEnvironmentAuthorization(
 
   return {
     authorize: (credential) => authorizeCredential(context, credential),
-    createPairing: (pairing) =>
-      createPairing(pairings, pairing?.replacesGrantsWithSameLabel ?? false),
+    createPairing: (local) => createPairing(pairings, local),
     exchangePairing: (exchange) => exchangePairing(context, pairings, exchange),
     revoke: async (authorizationId) => {
       const revoked = await revokeAuthorization(context, authorizationId);
@@ -127,7 +127,7 @@ export function createEnvironmentAuthorization(
 
 function createPairing(
   pairings: Map<string, PairingEntry>,
-  replacesGrantsWithSameLabel: boolean,
+  local: LocalPairingRequest | undefined,
 ) {
   const now = Date.now();
   removeOldMaterial(pairings, now);
@@ -135,7 +135,7 @@ function createPairing(
   const expiresAt = now + pairingLifetimeMilliseconds;
   pairings.set(digestSecretMaterial(material), {
     expiresAt,
-    replacesGrantsWithSameLabel,
+    local,
     used: false,
   });
   return { expiresAt: new Date(expiresAt).toISOString(), material };
@@ -165,7 +165,7 @@ async function exchangePairing(
     await context.write("Could not save device authorization", (database) =>
       database.transaction(
         (transaction) => {
-          if (pairing.replacesGrantsWithSameLabel) {
+          if (pairing.local?.client === "desktop") {
             transaction
               .delete(authorizationMetadataTable)
               .where(eq(authorizationMetadataTable.label, authorization.label))
@@ -190,6 +190,10 @@ async function exchangePairing(
 
   return {
     authorization,
+    repositoryPath:
+      pairing.local?.client === "browser"
+        ? pairing.local.repositoryPath
+        : undefined,
     credential: createDeviceCredential(context.serverSecret, authorization.id),
   };
 }
@@ -306,6 +310,6 @@ function authorizationSuccess(authorization: EnvironmentDeviceAuthorization) {
 
 interface PairingEntry {
   readonly expiresAt: number;
-  readonly replacesGrantsWithSameLabel: boolean;
+  readonly local: LocalPairingRequest | undefined;
   used: boolean;
 }

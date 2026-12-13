@@ -1,4 +1,11 @@
-import { type JSX, type ReactNode, useState } from "react";
+import {
+  type JSX,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { RepositoryFilesystemHost } from "#contracts/desktop-host/desktop-host.contract.ts";
 import type { DesktopUpdates } from "#contracts/desktop-updates/desktop-updates.contract.ts";
 import { RepositoryCatalogApi } from "#contracts/repository-catalog/repository-catalog.contract.ts";
@@ -15,7 +22,10 @@ import {
   useNavigation,
 } from "#web/app/shell/use-navigation.ts";
 import { RepositoryWorkspace } from "#web/app/workspace/repository-workspace.tsx";
-import { NotificationsProvider } from "#web/features/notifications/notifications.tsx";
+import {
+  NotificationsProvider,
+  useErrorToast,
+} from "#web/features/notifications/notifications.tsx";
 import { OpenProjectScreen } from "#web/features/open-project/open-project-screen.tsx";
 import {
   type OpenRepository,
@@ -25,6 +35,7 @@ import {
   catalogWith,
   useCatalogRepository,
 } from "#web/features/repository-catalog/use-repository-catalog.ts";
+import { repositorySelectionError } from "#web/features/repository-folder-picker/repository-folder-picker-state.ts";
 import { useRepositoryHistory } from "#web/features/repository-history/repository-history.ts";
 import { RepositorySettingsPage } from "#web/features/repository-settings/repository-settings-page.tsx";
 import { SettingsPanel } from "#web/features/settings/settings-panel.tsx";
@@ -52,10 +63,32 @@ export function ApplicationShell({
 }: ApplicationShellProps & {
   readonly session: LocalEnvironmentSession;
 }): JSX.Element {
+  const state = useStore(session);
+  const environmentId = useRetainedEnvironmentId(state);
+  const connected = state._tag === "Connected";
+  const requests = connected ? state.requests : unavailableRequests;
+  const subscribe = connected ? state.subscribe : unavailableSubscriptions;
+  const readable = connected;
+  const writable = connected;
+  const status = environmentSessionPresentation(state);
+  const environment = {
+    environmentId,
+    requests,
+    subscribe,
+    connected,
+    readable,
+    writable,
+    status,
+  };
   return (
-    <SessionEnvironmentProvider session={session}>
-      <Shell {...props} />
-    </SessionEnvironmentProvider>
+    <EnvironmentProvider environment={environment}>
+      <Shell
+        {...props}
+        initialRepositoryPath={
+          connected ? session.initialRepositoryPath : undefined
+        }
+      />
+    </EnvironmentProvider>
   );
 }
 
@@ -63,7 +96,10 @@ function Shell({
   desktopUpdates,
   productVersion,
   repositoryFilesystem,
-}: ApplicationShellProps): JSX.Element {
+  initialRepositoryPath,
+}: ApplicationShellProps & {
+  readonly initialRepositoryPath: string | undefined;
+}): JSX.Element {
   const { navigation, navigate } = useNavigation();
   const { openRepository, showRepository } = useRepositoryOpening(navigate);
   const repositorySettingsId = useCatalogRepository(
@@ -88,6 +124,7 @@ function Shell({
       openRepository={openNotifiedRepository}
       repositories={navigation.openRepositories}
     >
+      <InitialRepository path={initialRepositoryPath} show={showRepository} />
       <RepositorySelectionProvider navigation={navigation} navigate={navigate}>
         <PanelSessions
           navigation={navigation}
@@ -174,6 +211,35 @@ function Shell({
   );
 }
 
+function InitialRepository({
+  path,
+  show,
+}: {
+  readonly path: string | undefined;
+  readonly show: (repository: OpenRepository) => void;
+}) {
+  const toast = useErrorToast();
+  const opened = useRef(false);
+  const remember = useCommand(RepositoryCatalogApi.remember, {
+    answers: catalogWith,
+  });
+  const open = useEffectEvent(async (path: string) => {
+    const result = await remember.run({ path });
+    if (result._tag === "Ok") show(result.value);
+    else {
+      const problem = repositorySelectionError(result);
+      if (problem) toast.show("openRepository", problem);
+      else toast.failure("openRepository", result);
+    }
+  });
+  useEffect(() => {
+    if (path === undefined || opened.current) return;
+    opened.current = true;
+    void open(path);
+  }, [path]);
+  return null;
+}
+
 function useRepositoryOpening(navigate: Navigate) {
   const { status } = useEnvironment();
   const { run: recordOpened } = useCommand(RepositoryCatalogApi.recordOpened, {
@@ -240,37 +306,6 @@ function PanelSessions({
     >
       {children}
     </WorkspacePanel.Sessions>
-  );
-}
-
-function SessionEnvironmentProvider({
-  session,
-  children,
-}: {
-  readonly session: LocalEnvironmentSession;
-  readonly children: ReactNode;
-}) {
-  const state = useStore(session);
-  const environmentId = useRetainedEnvironmentId(state);
-  const connected = state._tag === "Connected";
-  const requests = connected ? state.requests : unavailableRequests;
-  const subscribe = connected ? state.subscribe : unavailableSubscriptions;
-  const readable = connected;
-  const writable = connected;
-  const status = environmentSessionPresentation(state);
-  const environment = {
-    environmentId,
-    requests,
-    subscribe,
-    connected,
-    readable,
-    writable,
-    status,
-  };
-  return (
-    <EnvironmentProvider environment={environment}>
-      {children}
-    </EnvironmentProvider>
   );
 }
 
