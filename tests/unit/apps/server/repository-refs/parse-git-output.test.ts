@@ -157,14 +157,15 @@ describe("git ref parsing", () => {
         "missing",
       ),
     ).toEqual({ _tag: "RefMissing", name: "missing" });
-    expect(
-      checkoutFailure(
-        rejectedByGit(
-          "error: Your local changes to the following files would be overwritten by checkout:\n\tREADME.md",
-        ),
-        "main",
-      ),
-    ).toMatchObject({ _tag: "CheckoutRejected", reason: "LocalChanges" });
+    for (const message of [
+      "error: Your local changes to the following files would be overwritten by checkout:\n\tREADME.md",
+      "error: Updating the following directories would lose untracked files in them:\n\tdir",
+    ]) {
+      expect(checkoutFailure(rejectedByGit(message), "main")).toMatchObject({
+        _tag: "CheckoutRejected",
+        reason: "LocalChanges",
+      });
+    }
   });
 
   it("enforces the ref collection limits", () => {

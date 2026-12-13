@@ -115,10 +115,13 @@ describe("repository refs", () => {
     });
   });
 
-  it("checks out a branch after stashing and restoring local changes", async () => {
+  it("restores staged, unstaged and untracked changes when checkout needs a stash", async () => {
     const fixture = await createFixture();
+    const readme = join(fixture.repositoryPath, "README.md");
     await writeFile(join(fixture.repositoryPath, "notes.md"), "draft");
-    await writeFile(join(fixture.repositoryPath, "README.md"), "edited");
+    await writeFile(readme, contents("staged"));
+    await git(fixture.repositoryPath, "add", "README.md");
+    await writeFile(readme, contents("edited"));
 
     const result = await withRefsService(fixture, ({ refs, repositoryId }) =>
       refs.checkout({
@@ -137,17 +140,23 @@ describe("repository refs", () => {
       readFile(join(fixture.repositoryPath, "notes.md"), "utf8"),
     ).resolves.toBe("draft");
     await expect(
-      readFile(join(fixture.repositoryPath, "README.md"), "utf8"),
-    ).resolves.toBe("edited");
+      git(fixture.repositoryPath, "show", ":README.md"),
+    ).resolves.toBe(contents("staged", "feature"));
+    await expect(readFile(readme, "utf8")).resolves.toBe(
+      contents("edited", "feature"),
+    );
     await expect(git(fixture.repositoryPath, "stash", "list")).resolves.toBe(
       "",
     );
   });
 
-  it("checks out a branch whose name matches a tracked file", async () => {
+  it("preserves a staged edit undone on disk when switching to a branch named like a file", async () => {
     const fixture = await createFixture();
-    await git(fixture.repositoryPath, "branch", "README.md", "feature");
-    await writeFile(join(fixture.repositoryPath, "README.md"), "edited");
+    const readme = join(fixture.repositoryPath, "README.md");
+    await git(fixture.repositoryPath, "branch", "README.md");
+    await writeFile(readme, "staged");
+    await git(fixture.repositoryPath, "add", "README.md");
+    await writeFile(readme, contents("hello"));
 
     const result = await withRefsService(fixture, ({ refs, repositoryId }) =>
       refs.checkout({
@@ -159,21 +168,55 @@ describe("repository refs", () => {
 
     expect(result).toMatchObject({
       head: { branch: "README.md" },
-      stash: "restored",
+      stash: "none",
     });
     await expect(
-      readFile(join(fixture.repositoryPath, "README.md"), "utf8"),
-    ).resolves.toBe("edited");
+      git(fixture.repositoryPath, "show", ":README.md"),
+    ).resolves.toBe("staged");
+    await expect(readFile(readme, "utf8")).resolves.toBe(contents("hello"));
+  });
+
+  it("keeps both snapshots in Stashes when only the staged edit conflicts", async () => {
+    const fixture = await createFixture();
+    const readme = join(fixture.repositoryPath, "README.md");
+    await writeFile(readme, contents("hello", "staged"));
+    await git(fixture.repositoryPath, "add", "README.md");
+    await writeFile(readme, contents("working"));
+
+    const result = await withRefsService(fixture, ({ refs, repositoryId }) =>
+      refs.checkout({
+        repositoryId,
+        target: { _tag: "LocalBranch", name: "feature" },
+        worktreePath: fixture.repositoryPath,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      head: { branch: "feature" },
+      stash: "kept",
+    });
+    await expect(
+      git(fixture.repositoryPath, "show", "stash^2:README.md"),
+    ).resolves.toBe(contents("hello", "staged"));
+    await expect(
+      git(fixture.repositoryPath, "show", "stash:README.md"),
+    ).resolves.toBe(contents("working"));
   });
 
   it("restores each worktree's own auto-stash when checkouts overlap", async () => {
     const fixture = await createFixture();
     await writeFile(join(fixture.repositoryPath, "README.md"), "user edit");
     await git(fixture.repositoryPath, "stash", "push", "-m", "user stash");
-    await writeFile(join(fixture.repositoryPath, "README.md"), "main edit");
-    await writeFile(join(fixture.worktreePath, "README.md"), "topic edit");
-    await git(fixture.repositoryPath, "branch", "spare-main");
-    await git(fixture.repositoryPath, "branch", "spare-topic");
+    await writeFile(
+      join(fixture.repositoryPath, "README.md"),
+      contents("main edit"),
+    );
+    await writeFile(
+      join(fixture.worktreePath, "README.md"),
+      contents("topic edit"),
+    );
+    await git(fixture.repositoryPath, "branch", "spare-main", "feature");
+    await git(fixture.repositoryPath, "branch", "spare-topic", "feature");
 
     const results = await withRefsService(fixture, ({ refs, repositoryId }) =>
       Promise.all([
@@ -196,10 +239,10 @@ describe("repository refs", () => {
     ]);
     await expect(
       readFile(join(fixture.repositoryPath, "README.md"), "utf8"),
-    ).resolves.toBe("main edit");
+    ).resolves.toBe(contents("main edit", "feature"));
     await expect(
       readFile(join(fixture.worktreePath, "README.md"), "utf8"),
-    ).resolves.toBe("topic edit");
+    ).resolves.toBe(contents("topic edit", "feature"));
     await expect(
       git(fixture.repositoryPath, "stash", "list", "--format=%s"),
     ).resolves.toBe("On main: user stash");
@@ -207,7 +250,10 @@ describe("repository refs", () => {
 
   it("restores its own auto-stash when a foreign stash lands right after it", async () => {
     const fixture = await createFixture();
-    await writeFile(join(fixture.repositoryPath, "README.md"), "mine");
+    await writeFile(
+      join(fixture.repositoryPath, "README.md"),
+      contents("mine"),
+    );
     const racing = (local: GitCommandRunner): GitCommandRunner => ({
       ...local,
       run: async (command) => {
@@ -247,7 +293,7 @@ describe("repository refs", () => {
     });
     await expect(
       readFile(join(fixture.repositoryPath, "README.md"), "utf8"),
-    ).resolves.toBe("mine");
+    ).resolves.toBe(contents("mine", "feature"));
     await expect(
       git(fixture.repositoryPath, "stash", "list", "--format=%s"),
     ).resolves.toBe("On main: foreign");
@@ -450,6 +496,10 @@ async function withRefsService<Value>(
   }
 }
 
+function contents(first: string, last = "main") {
+  return `${first}\n1\n2\n3\n4\n${last}`;
+}
+
 async function createFixture(): Promise<Fixture> {
   const root = await createTemporaryDirectory();
   const originPath = join(root, "origin.git");
@@ -459,13 +509,17 @@ async function createFixture(): Promise<Fixture> {
   await git(originPath, "init", "--bare", "-b", "main");
   await createRepository(repositoryPath, { commits: [] });
   await git(repositoryPath, "remote", "add", "origin", originPath);
-  await writeFile(join(repositoryPath, "README.md"), "hello");
+  await writeFile(join(repositoryPath, "README.md"), contents("hello"));
   await git(repositoryPath, "add", "README.md");
   await git(repositoryPath, "commit", "--allow-empty", "-m", "initial");
   await git(repositoryPath, "push", "-u", "origin", "main");
   await git(repositoryPath, "tag", "v1.0.0");
   await git(repositoryPath, "checkout", "-b", "feature");
-  await git(repositoryPath, "commit", "--allow-empty", "-m", "feature base");
+  await writeFile(
+    join(repositoryPath, "README.md"),
+    contents("hello", "feature"),
+  );
+  await git(repositoryPath, "commit", "-am", "feature base");
   await git(repositoryPath, "push", "-u", "origin", "feature");
   await git(repositoryPath, "commit", "--allow-empty", "-m", "feature ahead");
   await git(repositoryPath, "checkout", "-b", "remote-only");

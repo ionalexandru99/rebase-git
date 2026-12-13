@@ -95,6 +95,8 @@ function forget(
   void queryClient.resetQueries({ predicate });
 }
 
+const inStashes = "A copy of your changes is in Stashes.";
+
 export function useRefActivation({
   refs,
   restored,
@@ -128,12 +130,23 @@ export function useRefActivation({
       checkingOut.current = true;
       void run({ target: activation.target })
         .then((result) => {
-          if (result._tag === "Ok") statusToast.close("checkout");
+          if (result._tag === "Ok") {
+            if (result.value.stash === "kept")
+              statusToast.warning(
+                "checkout",
+                `Checked out ${target.name}`,
+                inStashes,
+              );
+            else statusToast.close("checkout");
+            return;
+          }
           errorToast.failure("checkout", result, {
-            CheckoutRejected: ({ reason }) =>
-              reason === "StashFailed"
+            CheckoutRejected: ({ reason }) => {
+              if (reason === "StashKept") return inStashes;
+              return reason === "StashFailed"
                 ? "Local changes could not be stashed."
-                : "Local changes would be overwritten.",
+                : "Local changes would be overwritten.";
+            },
           });
         })
         .finally(() => {

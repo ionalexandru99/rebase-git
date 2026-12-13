@@ -3,12 +3,13 @@ import {
   type RepositoryRejected,
   repositoryRejected,
 } from "#contracts/git/git-failures.contract.ts";
-import type {
-  CheckoutRepositoryRef,
-  RepositoryCheckedOut,
-  RepositoryCheckoutFailure,
-  RepositoryRefTarget,
-  RepositoryWorktree,
+import {
+  CheckoutRejected,
+  type CheckoutRepositoryRef,
+  type RepositoryCheckedOut,
+  type RepositoryCheckoutFailure,
+  type RepositoryRefTarget,
+  type RepositoryWorktree,
 } from "#contracts/repository-refs/repository-refs.contract.ts";
 import { uninterruptible } from "#server/adapters/environment-transport/environment-routes.ts";
 import {
@@ -61,15 +62,22 @@ async function checkoutWithAutoStash(
   directory: string,
   target: CheckoutTarget,
 ): Promise<RepositoryCheckedOut["stash"]> {
-  const stash = await stashLocalChanges(git, directory, target);
-  if (stash === undefined) {
+  try {
     await runCheckout(git, directory, target);
     return "none";
+  } catch (error) {
+    if (CheckoutRejected.safeParse(error).data?.reason !== "LocalChanges")
+      throw error;
   }
+  const stash = await stashLocalChanges(git, directory, target);
   try {
     await runCheckout(git, directory, target);
   } catch (error) {
-    await restoreStash(git, directory, stash).catch(() => undefined);
+    if (!(await restoreStash(git, directory, stash)))
+      throw {
+        _tag: "CheckoutRejected",
+        reason: "StashKept",
+      } satisfies RepositoryCheckoutFailure;
     throw error;
   }
   return (await restoreStash(git, directory, stash)) ? "restored" : "kept";
@@ -156,13 +164,6 @@ async function stashLocalChanges(
   directory: string,
   target: CheckoutTarget,
 ) {
-  const status = await runCheckoutGit(
-    git,
-    directory,
-    ["status", "--porcelain", "-z"],
-    target,
-  );
-  if (status.length === 0) return undefined;
   const token = `rebase-auto-stash:${randomUUID()}`;
   const stashed = await gitAccepts(git, directory, [
     "stash",
@@ -175,9 +176,9 @@ async function stashLocalChanges(
   if (!stashed || entry === undefined)
     throw {
       _tag: "CheckoutRejected",
-      reason: "StashFailed",
+      reason: entry === undefined ? "StashFailed" : "StashKept",
     } satisfies RepositoryCheckoutFailure;
-  return token;
+  return { token, commit: entry.commit };
 }
 
 async function findStash(
@@ -202,17 +203,13 @@ async function runCheckout(
   directory: string,
   target: CheckoutTarget,
 ) {
-  await runCheckoutGit(git, directory, checkoutArguments(target), target);
-}
-
-async function runCheckoutGit(
-  git: GitCommandRunner,
-  directory: string,
-  args: readonly string[],
-  target: CheckoutTarget,
-) {
   try {
-    return await runRepositoryGit(git, directory, args, checkoutCommand);
+    await runRepositoryGit(
+      git,
+      directory,
+      checkoutArguments(target),
+      checkoutCommand,
+    );
   } catch (error) {
     throw isGitFailed(error) ? checkoutFailure(error, target.name) : error;
   }
@@ -263,19 +260,28 @@ type CheckoutTarget =
 async function restoreStash(
   git: GitCommandRunner,
   directory: string,
-  token: string,
+  stash: { readonly token: string; readonly commit: string },
 ) {
-  const entry = await findStash(git, directory, token);
-  if (entry === undefined) return false;
-  if (!(await gitAccepts(git, directory, ["stash", "apply", entry.commit])))
-    return false;
-  const current = await findStash(git, directory, token);
-  if (current === undefined) return true;
-  return gitAccepts(git, directory, [
-    "stash",
-    "drop",
-    `stash@{${current.index}}`,
-  ]);
+  try {
+    await runRepositoryGit(
+      git,
+      directory,
+      ["stash", "apply", "--index", stash.commit],
+      checkoutCommand,
+    );
+    const current = await findStash(git, directory, stash.token);
+    if (current !== undefined)
+      await runRepositoryGit(
+        git,
+        directory,
+        ["stash", "drop", `stash@{${current.index}}`],
+        checkoutCommand,
+      );
+    return true;
+  } catch (error) {
+    if (isGitFailed(error)) return false;
+    throw error;
+  }
 }
 
 async function readCheckedOutHead(
@@ -322,7 +328,11 @@ export function checkoutFailure(
   ) {
     return { _tag: "RefMissing", name: targetName };
   }
-  if (/would be overwritten by checkout/i.test(error.detail)) {
+  if (
+    /would be overwritten by checkout|would lose untracked files in them/i.test(
+      error.detail,
+    )
+  ) {
     return {
       _tag: "CheckoutRejected",
       reason: "LocalChanges",
