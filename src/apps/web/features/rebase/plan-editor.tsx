@@ -130,7 +130,9 @@ export function PlanEditor({
           void start();
         } else if (
           event.key === "Escape" &&
+          target.draft === undefined &&
           !command.running &&
+          !event.currentTarget.querySelector("[data-popup-open]") &&
           !(event.target instanceof HTMLInputElement) &&
           !(event.target instanceof HTMLTextAreaElement)
         ) {
