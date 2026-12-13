@@ -23,6 +23,7 @@ const usage = `Usage: rebase [command] [options]
 
 Commands:
   open      Start the server in the background if needed and open the browser (default)
+  .         Open the current repository in the browser
   serve     Run the server in the foreground
               --host <ip-address|lan|tailscale>
               --port <1-65535>
@@ -61,9 +62,10 @@ export async function main() {
 async function runCommand(command: string, options: string[]) {
   const home = homedir();
   switch (command) {
+    case ".":
     case "open":
       parseOptions(options, {});
-      await open(home);
+      await open(home, command === "." ? process.cwd() : undefined);
       return 0;
     case "serve":
       await serve(home, options);
@@ -111,8 +113,15 @@ function parsePort(value: string) {
   return port;
 }
 
-async function open(home: string) {
-  const ready = await openServer(home);
+async function open(home: string, repositoryPath: string | undefined) {
+  const ready = await openServer(
+    home,
+    {
+      command: process.execPath,
+      arguments: [fileURLToPath(import.meta.url)],
+    },
+    { client: "browser", repositoryPath },
+  );
   writeReady(ready);
   await openDefaultBrowser(ready.pairingUrl, new AbortController().signal);
 }
@@ -122,6 +131,11 @@ async function serve(home: string, options: string[]) {
     host: resolveHostAddress,
     port: parsePort,
   });
+  const running = await findRunningServer(home);
+  if (running !== undefined)
+    throw new Error(
+      `The data directory is already in use by Rebase (PID ${running.pid}). Run rebase stop before starting another server.`,
+    );
   const shutdown = new AbortController();
   const stop = () => shutdown.abort();
   process.once("SIGINT", stop);
@@ -136,14 +150,18 @@ async function serve(home: string, options: string[]) {
     });
     try {
       if (shutdown.signal.aborted) return;
+      if (process.send) {
+        process.send("ready");
+        await aborted(shutdown.signal);
+        return;
+      }
       const origin =
         host === undefined ? `http://localhost:${server.port}` : server.origin;
       const ready: ServerReady = {
         origin,
-        pairingUrl: server.pairingUrl.replace(server.origin, origin),
+        pairingUrl: server.createPairingUrl().replace(server.origin, origin),
       };
       writeReady(ready);
-      process.send?.(ready);
       void openDefaultBrowser(ready.pairingUrl, shutdown.signal);
       await aborted(shutdown.signal);
     } finally {

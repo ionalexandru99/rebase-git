@@ -7,7 +7,11 @@ import {
   RepositoryWorktreesApi,
   type WorktreeTarget,
 } from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
-import { fakeRequests, respond } from "#tests-support/fake-requests.ts";
+import {
+  fakeRequests,
+  rejected,
+  respond,
+} from "#tests-support/fake-requests.ts";
 import {
   commitId,
   mainPath,
@@ -16,6 +20,8 @@ import {
   repositoryScope,
   topicPath,
   worktree,
+  worktreeChanges,
+  worktreeReview,
 } from "#tests-support/fixtures.ts";
 import { render, testChanges } from "#tests-support/render.tsx";
 import { WorktreeSwitcher } from "#web/features/worktrees/worktree-switcher.tsx";
@@ -23,8 +29,27 @@ import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.ts
 
 const fixPath = "/repo/.worktrees/fix";
 const spikePath = "/repo/.worktrees/spike";
+const cleanPath = "/repo/.worktrees/clean";
 
 describe("worktree switcher", () => {
+  it("keeps Delete in search and lets the user cancel removing a clean worktree", async () => {
+    const { screen, removed } = await renderSwitcher();
+
+    await screen.getByRole("button", { name: "Worktree repo" }).click();
+    const search = screen.getByRole("combobox", { name: "Find worktree" });
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Delete}");
+    await expect.element(search).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.getByRole("menuitem", { name: "Remove…" }).click();
+    const dialog = screen.getByRole("alertdialog", {
+      name: `Remove ${cleanPath}?`,
+    });
+    await expect.element(dialog.getByText(/ignored files/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(removed).toEqual([]);
+  });
+
   it("switches from the keyboard and removes, unlocks or prunes from the list", async () => {
     const { screen, switched, removed, unlocked } = await renderSwitcher();
 
@@ -37,13 +62,20 @@ describe("worktree switcher", () => {
       button: "right",
     });
     await screen.getByRole("menuitem", { name: "Remove…" }).click();
-    await screen
-      .getByRole("alertdialog", { name: "Remove topic?" })
-      .getByRole("button", { name: "Remove" })
-      .click();
+    const dialog = screen.getByRole("alertdialog", {
+      name: `Remove ${topicPath}?`,
+    });
+    await expect.element(dialog.getByText(/notes.md/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove" }).click();
+    await expect.element(dialog.getByText(/worktree changed/i)).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: "Cancel" }))
+      .toHaveFocus();
+    await dialog.getByRole("button", { name: "Remove" }).click();
     await vi.waitFor(() =>
-      expect(removed).toEqual([
-        { repositoryId, worktreePath: mainPath, target: topicPath, changes: 2 },
+      expect(removed.map(({ confirmation }) => confirmation)).toEqual([
+        "a".repeat(64),
+        "b".repeat(64),
       ]),
     );
 
@@ -63,7 +95,7 @@ describe("worktree switcher", () => {
           repositoryId,
           worktreePath: mainPath,
           target: spikePath,
-          changes: 0,
+          confirmation: "prune",
         },
       }),
     );
@@ -134,6 +166,7 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
         worktrees: [
           worktree(mainPath, "main"),
           worktree(topicPath, "topic"),
+          worktree(cleanPath, "clean"),
           { ...worktree(fixPath, "fix"), locked: "on the drive" },
           { ...worktree(spikePath, "spike"), missing: true },
         ],
@@ -144,9 +177,10 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
       await counted;
       return {
         worktrees: [
-          { path: mainPath, unstaged: 0, staged: 0 },
-          { path: topicPath, unstaged: 1, staged: 1 },
-          { path: fixPath, unstaged: 0, staged: 0 },
+          worktreeChanges(mainPath),
+          worktreeChanges(topicPath, { unstaged: 1, staged: 1 }),
+          worktreeChanges(cleanPath),
+          worktreeChanges(fixPath),
         ],
       };
     }),
@@ -156,7 +190,13 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
       separator: "/" as const,
     })),
     respond(RepositoryWorktreesApi.remove, async (command) => {
+      if (command.confirmation === undefined)
+        throw rejected(
+          worktreeReview(command.target === topicPath ? ["notes.md"] : []),
+        );
       removed.push(command);
+      if (command.target === topicPath && removed.length === 1)
+        throw rejected(worktreeReview(["notes.md"], "b".repeat(64)));
       return {};
     }),
     respond(RepositoryWorktreesApi.unlock, async (command) => {

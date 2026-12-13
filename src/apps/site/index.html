@@ -153,21 +153,35 @@
 
           <button
             type="button"
-            class="group inline-flex items-center gap-3 rounded-lg border border-line bg-raised px-4 py-3 font-mono text-sm transition-colors hover:border-quiet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:text-base"
-            aria-label="Copy npx rebase-git@latest"
+            class="group inline-flex min-h-12 max-w-full items-center gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-left font-mono text-xs transition-colors hover:border-quiet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:text-sm"
             data-copy
           >
-            <span class="text-quiet">$</span>
-            <span class="select-text" data-copy-text>npx rebase-git@latest</span>
-            <svg class="size-4 text-quiet group-data-copied:hidden" viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="5" y="5" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
-              <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" fill="none" stroke="currentColor" stroke-width="1.5" />
-            </svg>
-            <svg class="hidden size-4 text-primary group-data-copied:block" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+            <span class="hidden text-quiet sm:inline" aria-hidden="true" data-prompt>$</span>
+            <code class="wrap-anywhere select-text" data-install>curl -fsSL https://rebase-git.com/install.sh | sh</code>
           </button>
         </div>
+        <div class="mt-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted sm:text-sm">
+          <p>Run <code class="text-ink">rebase</code> to open your browser.</p>
+          <p class="flex flex-wrap items-center justify-center gap-x-2">
+            Try once with Node.js
+            <button
+              type="button"
+              class="group inline-flex items-center gap-2 rounded-sm py-1 text-xs text-ink hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              data-copy
+            >
+              <code class="select-text">npx rebase-git@latest</code>
+            </button>
+          </p>
+        </div>
+        <template id="copy-icons">
+          <svg class="size-4 shrink-0 text-quiet group-data-copied:hidden" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="5" y="5" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" fill="none" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          <svg class="hidden size-4 shrink-0 text-primary group-data-copied:block" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </template>
         <p class="mt-4 text-sm text-quiet" data-download-elsewhere hidden>For macOS, Windows and Linux</p>
       </section>
 

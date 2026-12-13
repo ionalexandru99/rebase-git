@@ -140,7 +140,8 @@ export function ConflictMerge({
         </Button>
         <span className="flex-1" />
         <WholeFileMenu
-          choices={document.file.choices}
+          key={revision}
+          file={document.file}
           disabled={disabled}
           onChoose={(choice) => actions.choose(input.path, choice)}
         />

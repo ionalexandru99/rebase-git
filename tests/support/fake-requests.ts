@@ -1,3 +1,4 @@
+import { CliUpdatesApi } from "#contracts/cli-updates/cli-updates.contract.ts";
 import type {
   EnvironmentRoute,
   EnvironmentStreamRoute,
@@ -89,3 +90,7 @@ function handles<Route extends EnvironmentRoute>(
 export const idleOperation = respond(RepositoryOperationsApi.read, async () =>
   repositoryOperation(),
 );
+
+export function cliUpdate(version?: string) {
+  return respond(CliUpdatesApi.available, () => (version ? { version } : null));
+}

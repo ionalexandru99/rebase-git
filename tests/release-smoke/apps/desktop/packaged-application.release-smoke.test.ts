@@ -4,11 +4,13 @@ import {
   spawn,
 } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { access, mkdir, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { type Browser, chromium, expect, test } from "@playwright/test";
+import { stopServer } from "#server/cli/background-server.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
 import { runOnVirtualDisplay } from "#tests-support/virtual-display.ts";
 
@@ -21,19 +23,22 @@ interface PackagedApplication {
 
 runOnVirtualDisplay();
 
-const packagedTest = test.extend<{ application: PackagedApplication }>({
+const packagedTest = test.extend<{
+  application: PackagedApplication & { home: string };
+}>({
   application: async ({}, use) => {
-    const testHome = await mkdtemp(join(tmpdir(), "rebase-release-smoke-"));
+    const testHome = await mkdtemp(join(tmpdir(), "rebase release șț "));
     try {
       const application = await launchPackagedApplication(
         await createTestEnvironment(testHome),
       );
       try {
-        await use(application);
+        await use({ ...application, home: testHome });
       } finally {
         await closePackagedApplication(application);
       }
     } finally {
+      await stopServer(testHome);
       await expect
         .poll(() =>
           removeTemporaryDirectory(testHome).then(
@@ -60,6 +65,26 @@ packagedTest(
     }
     const window = context.pages()[0] ?? (await context.waitForEvent("page"));
     await expect(window.getByRole("status")).toHaveText("Available");
+    const env = await createTestEnvironment(application.home);
+    env.PATH = binDirectory(application.home);
+    await access(
+      join(env.PATH, process.platform === "win32" ? "rebase.cmd" : "rebase"),
+    );
+    const command =
+      process.platform === "win32"
+        ? (process.env.ComSpec ?? "cmd.exe")
+        : "rebase";
+    const args = process.platform === "win32" ? ["/d", "/c", "rebase.cmd"] : [];
+    const { stdout } = await execFileAsync(command, [...args, "status"], {
+      env,
+      cwd: application.home,
+    });
+    expect(stdout).toContain(`Rebase ${packageMetadata.version} is running.`);
+    const { stdout: opened } = await execFileAsync(command, args, {
+      env,
+      cwd: application.home,
+    });
+    expect(opened).toContain("Pairing URL: http://localhost:");
     await window.bringToFront();
     await expect
       .poll(() =>
@@ -91,22 +116,27 @@ test("loads the terminal from the packaged application", async () => {
     process.platform === "darwin"
       ? resolve(packagedExecutable(), "..", "..", "Resources")
       : resolve(packagedExecutable(), "..", "resources");
+  const runtime = join(resources, "runtime");
   const { stdout } = await execFileAsync(
-    packagedExecutable(),
+    join(runtime, process.platform === "win32" ? "node.exe" : "node"),
     [
       "-e",
       [
-        `const load = require("node:module").createRequire(${JSON.stringify(join(resources, "app.asar", "package.json"))});`,
+        `const load = require("node:module").createRequire(${JSON.stringify(join(runtime, "package.json"))});`,
         'const shell = process.platform === "win32" ? process.env.ComSpec : "/bin/sh";',
         'const terminal = load("@lydell/node-pty").spawn(shell, [], { cols: 80, rows: 24 });',
         'terminal.onExit(() => { console.log("terminal exited"); process.exit(0); });',
         'terminal.write("exit\\r");',
       ].join("\n"),
     ],
-    { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+    { cwd: runtime },
   );
   expect(stdout).toContain("terminal exited");
 });
+
+function binDirectory(home: string) {
+  return join(home, process.platform === "win32" ? ".rebase" : ".local", "bin");
+}
 
 async function createTestEnvironment(testHome: string) {
   const environment = Object.fromEntries(
@@ -120,6 +150,20 @@ async function createTestEnvironment(testHome: string) {
     mkdir(applicationData, { recursive: true }),
     mkdir(localApplicationData, { recursive: true }),
   ]);
+  const commands =
+    process.platform === "win32"
+      ? ["rebase.cmd", "rebase.exe", "rebase.bat"]
+      : ["rebase"];
+  const path = (process.env.PATH ?? "")
+    .split(delimiter)
+    .filter(
+      (dir) => dir && !commands.some((name) => existsSync(join(dir, name))),
+    );
+  for (const key of Object.keys(environment))
+    if (key.toLowerCase() === "path") delete environment[key];
+  environment.PATH = [binDirectory(testHome), ...path].join(delimiter);
+  environment.BROWSER = "none";
+  environment.ZDOTDIR = testHome;
   environment.APPDATA = applicationData;
   environment.HOME = testHome;
   environment.LOCALAPPDATA = localApplicationData;

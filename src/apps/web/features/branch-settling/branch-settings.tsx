@@ -1,3 +1,4 @@
+import { skipToken } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import {
   BranchSettlingApi,
@@ -12,8 +13,26 @@ import {
 import { Switch } from "#web/components/ui/switch.tsx";
 import { useErrorToast } from "#web/features/notifications/notifications.tsx";
 import { useEnvironmentQuery } from "#web/platform/query/environment-query.ts";
+import { useRepositoryScope } from "#web/platform/query/repository-scope.tsx";
 import { describeFailure } from "#web/platform/query/request-failure.ts";
 import { answer, useCommand } from "#web/platform/query/use-command.ts";
+
+function SettleDetail() {
+  const scope = useRepositoryScope();
+  const settings = useEnvironmentQuery(
+    BranchSettlingApi.settings,
+    scope === undefined
+      ? skipToken
+      : { repositoryId: scope.repositoryId, worktreePath: scope.worktreePath },
+    { changes: "refs" },
+  );
+  const days = settings.data?.deleteSettledAfter;
+  if (days === 0) return "Automatic cleanup off";
+  if (days === undefined) return "May remove branches and worktrees";
+  return `May remove branches and worktrees after ${days} ${days === 1 ? "day" : "days"}`;
+}
+
+export const settleDetail = <SettleDetail />;
 
 export function BranchSettings({
   repositoryId,
@@ -106,8 +125,8 @@ function SettledDeletionRow({
       description={
         <>
           <span id={`${id}-description`}>
-            Their worktrees go too. Locked worktrees, uncommitted changes and
-            commits found on no other branch are kept.
+            Their worktrees go too. Locked worktrees, ignored files, uncommitted
+            changes and commits found on no other branch are kept.
           </span>
           {invalid ? (
             <span

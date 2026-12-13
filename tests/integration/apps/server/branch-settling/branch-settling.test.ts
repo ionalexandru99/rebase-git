@@ -1,5 +1,11 @@
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, rename, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { BranchSettlingApi } from "#contracts/branch-settling/branch-settling.contract.ts";
@@ -137,6 +143,30 @@ describe("branch settling", () => {
     await expect(
       git(f.repositoryPath, "worktree", "list", "--porcelain"),
     ).resolves.not.toContain(worktree("moved").replaceAll("\\", "/"));
+  });
+
+  it("keeps and reports a settled worktree containing only ignored files", async () => {
+    const f = await settlingFixture(fakeGitHub({}).github);
+    const path = worktreePath(f, "topic");
+    await appendFile(
+      join(f.repositoryPath, ".git", "config"),
+      settledConfig("topic") + settledConfig("mirrored"),
+    );
+    await git(f.repositoryPath, "worktree", "add", path, "topic");
+    await appendFile(
+      join(f.repositoryPath, ".git", "info", "exclude"),
+      "\nnotes.txt\n",
+    );
+    await writeFile(join(path, "notes.txt"), "keep me");
+
+    await f.fetch();
+
+    await expect
+      .poll(f.fetchStatus)
+      .toMatchObject({ skippedWorktrees: [path] });
+    expect(await f.branches()).not.toContain("mirrored");
+    expect(await readFile(join(path, "notes.txt"), "utf8")).toBe("keep me");
+    expect(await f.settled()).toEqual({ topic: "2000-01-01" });
   });
 
   it("keeps settled branches that are being rebased or bisected or were used again", async () => {
@@ -303,6 +333,7 @@ async function settlingFixture(
         settling.settle(input),
     },
     fetch: () => pull.fetch({ repositoryId }),
+    fetchStatus: () => pull.fetchStatus({ repositoryId }),
     branches: async () =>
       (await refs.read({ repositoryId })).branches
         .map(({ name }) => name)

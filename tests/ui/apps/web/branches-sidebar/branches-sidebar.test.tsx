@@ -417,6 +417,16 @@ describe("branches sidebar", () => {
     await expect.poll(() => reads.length).toBe(2);
   });
 
+  it("points to Stashes when checkout keeps a copy of local changes", async () => {
+    const { screen } = await renderSidebar({ stash: "kept" });
+
+    await screen.getByRole("treeitem", { name: "feature" }).dblClick();
+
+    await expect
+      .element(screen.getByText("A copy of your changes is in Stashes."))
+      .toBeVisible();
+  });
+
   it("announces checkout progress and failures and ignores another checkout while one runs", async () => {
     const refusal = rejected({
       _tag: "CheckoutRejected",
@@ -472,11 +482,13 @@ async function renderSidebar({
   refs: initial = refs(),
   routes = [],
   selectedHistoryRefKeys,
+  stash = "none",
   switchWorktree,
 }: {
   readonly refs?: RepositoryRefs;
   readonly routes?: readonly FakeRoute[];
   readonly selectedHistoryRefKeys?: ReadonlySet<string>;
+  readonly stash?: RepositoryCheckedOut["stash"];
   readonly switchWorktree?: (worktreePath: string) => void;
 } = {}) {
   let current = initial;
@@ -489,7 +501,7 @@ async function renderSidebar({
       checkouts(command.target);
       return {
         head: { branch: command.target.name, commit: commitId },
-        stash: "none",
+        stash,
         worktreePath: command.worktreePath,
       };
     },

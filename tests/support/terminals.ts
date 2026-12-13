@@ -23,8 +23,8 @@ export function fakeTerminalProcess() {
     resize: (cols: number, rows: number) => {
       process.sizes.push([cols, rows]);
     },
-    kill: () => {
-      process.killed = true;
+    kill() {
+      this.killed = true;
     },
     onData: (listener: (data: string) => void) => dataListeners.add(listener),
     onExit: (listener: () => void) => exitListeners.add(listener),

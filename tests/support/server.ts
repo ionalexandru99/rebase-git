@@ -6,7 +6,10 @@ import { RPCLink } from "@orpc/client/websocket";
 import { createRouterClient } from "@orpc/server";
 import { onTestFinished } from "vite-plus/test";
 import WebSocket from "ws";
-import { EnvironmentAuthorizationApi } from "#contracts/environment-authorization/environment-authorization.contract.ts";
+import {
+  EnvironmentAuthorizationApi,
+  type LocalPairingRequest,
+} from "#contracts/environment-authorization/environment-authorization.contract.ts";
 import type {
   EnvironmentRoute,
   RouteInput,
@@ -155,7 +158,7 @@ export async function openTestServer(overrides: EnvironmentOverrides = {}) {
   scope.defer(close);
   const owner = await exchangePairing(
     server.origin,
-    server.pairingUrl,
+    server.createPairingUrl(),
     "Owner",
   );
   const connect = async (
@@ -195,6 +198,18 @@ export async function openTestServer(overrides: EnvironmentOverrides = {}) {
       return exchangePairing(server.origin, pairing.pairingUrl, label);
     },
   };
+}
+
+export function pairDevice(
+  authorization: EnvironmentAuthorization,
+  label: string,
+  client?: LocalPairingRequest["client"],
+) {
+  const pairing = authorization.createPairing(client && { client });
+  return authorization.exchangePairing({
+    label,
+    pairingMaterial: pairing.material,
+  });
 }
 
 export async function exchangePairing(

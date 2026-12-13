@@ -14,7 +14,10 @@ import {
   gitFailed,
 } from "#server/adapters/local-git/git-commands.ts";
 import { createCommandProgress } from "#server/features/command-progress/command-progress.ts";
-import { acquireRepositoryFetch } from "#server/features/repository-pull/repository-fetch.ts";
+import {
+  type AfterFetch,
+  acquireRepositoryFetch,
+} from "#server/features/repository-pull/repository-fetch.ts";
 import type { RepositoryAccess } from "#server/repository/repository-access.ts";
 
 const repositoryId = "00000000-0000-4000-8000-000000000001";
@@ -88,6 +91,22 @@ describe("repository fetch", () => {
     );
   });
 
+  it("keeps skipped worktrees through a failed cleanup until a successful scan clears them", async () => {
+    const { fetch, afterFetch } = withFetch({ setting: "0" });
+    afterFetch
+      .mockResolvedValueOnce(["/linked"])
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce([]);
+
+    await fetch.fetch(repositoryId);
+    await fetch.fetch(repositoryId);
+    expect((await fetch.status(repositoryId)).skippedWorktrees).toEqual([
+      "/linked",
+    ]);
+    await fetch.fetch(repositoryId);
+    expect((await fetch.status(repositoryId)).skippedWorktrees).toBeUndefined();
+  });
+
   it("replaces the schedule when configured and stops when disabled", async () => {
     const { fetch, git, events } = withFetch({ setting: "0" });
     events.subscribe(() => {});
@@ -140,9 +159,10 @@ function withFetch(options: { readonly setting?: string }) {
     requireWorktree: async () => {},
   };
   const events = createEnvironmentEventPublisher();
+  const afterFetch = vi.fn<AfterFetch>(async () => []);
   const fetch = acquireRepositoryFetch({
     access,
-    afterFetch: async () => {},
+    afterFetch,
     coordination: {
       run: (_directory, _policy, operation) => operation(),
       operation: () => {
@@ -154,5 +174,5 @@ function withFetch(options: { readonly setting?: string }) {
     progress: createCommandProgress(),
   });
   onTestFinished(fetch.close);
-  return { fetch, git, events };
+  return { fetch, git, events, afterFetch };
 }

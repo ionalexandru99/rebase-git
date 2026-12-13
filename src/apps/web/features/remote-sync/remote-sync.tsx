@@ -1,6 +1,7 @@
 import { IconArrowBarToDown } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { ToolbarButton } from "#web/components/ui/toolbar-button.tsx";
+import { useStatusToast } from "#web/features/notifications/notifications.tsx";
 import { useWorktreeOperation } from "#web/features/operation-recovery/use-operation.ts";
 import {
   useActiveHead,
@@ -23,6 +24,18 @@ export function RemoteSync({
 }) {
   const pull = usePull();
   const push = usePush((branch) => void pull.pull(branch));
+  const toast = useStatusToast();
+  const skipped = pull.skippedWorktrees?.join("\n");
+  const reportSkipped = useEffectEvent((paths: string) =>
+    toast.warning(
+      "settleBranches",
+      "Skipped automatic worktree cleanup",
+      paths,
+    ),
+  );
+  useEffect(() => {
+    if (skipped) reportSkipped(skipped);
+  }, [skipped]);
   return (
     <>
       <PushNotice push={push} />

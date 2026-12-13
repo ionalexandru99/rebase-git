@@ -27,6 +27,7 @@ import {
   respond,
 } from "#tests-support/fake-requests.ts";
 import {
+  branchSettings,
   commitId,
   mainAndTopicWorktrees,
   mainPath,
@@ -319,7 +320,9 @@ describe("ref editing", () => {
     await spike.click({ modifiers: ["ControlOrMeta"] });
 
     await spike.click({ button: "right" });
-    await screen.getByRole("menuitem", { name: "Settle" }).click();
+    await screen
+      .getByRole("menuitem", { name: /Settle .*after 7 days/ })
+      .click();
     await expect
       .poll(() => environment.requested)
       .toHaveBeenCalledWith("settle", {
@@ -769,6 +772,9 @@ async function refsEnvironment() {
     }),
     respond(RepositoryBranchesApi.unmerged, async (command) =>
       lostOn(command.branches),
+    ),
+    respond(BranchSettlingApi.settings, async () =>
+      branchSettings({ deleteSettledAfter: 7 }),
     ),
     reply("settle", BranchSettlingApi.settle, ({ names, settled }) => {
       branches((all) =>

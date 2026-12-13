@@ -201,7 +201,7 @@ async function inspectWorktree(
   return { head, index, unresolved, status, worktree };
 }
 
-function parseWorktreeStatus(output: string) {
+export function parseWorktreeStatus(output: string) {
   let head: string | null = null;
   const unresolved: string[] = [];
   const status: string[] = [];

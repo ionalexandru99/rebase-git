@@ -1,9 +1,14 @@
+import { execFile } from "node:child_process";
+import { homedir } from "node:os";
 import {
   EnvironmentPairingExchanged,
   type ExchangeEnvironmentPairing,
   environmentPairingExchangePath,
 } from "#contracts/environment-authorization/environment-authorization.contract.ts";
-import type { ManagedEnvironmentServer } from "#desktop/platform/environment/environment-supervisor.ts";
+import {
+  openServer,
+  type ServerLaunch,
+} from "#server/cli/background-server.ts";
 
 export type DesktopRenderer =
   | { readonly type: "file"; readonly path: string }
@@ -15,47 +20,20 @@ export interface DesktopWindowOptions {
   readonly renderer: DesktopRenderer;
 }
 
-export interface DesktopApplicationHost {
-  readonly platform: NodeJS.Platform;
-  hasOpenWindows(): boolean;
-  openWindow(options: DesktopWindowOptions): Promise<void> | void;
-  quit(): void;
-}
-
-export interface DesktopQuitEvent {
-  preventDefault(): void;
-}
-
-export interface DesktopApplicationOptions {
-  readonly host: DesktopApplicationHost;
-  readonly renderer: DesktopRenderer;
-  readonly startEnvironment: () => Promise<ManagedEnvironmentServer>;
-}
-
-export async function startDesktopApplication(
-  options: DesktopApplicationOptions,
-) {
-  const environment = await options.startEnvironment();
-  try {
-    const { credential } = await exchangeEnvironmentPairing(
-      environment.origin,
-      {
-        label: "Rebase desktop",
-        pairingMaterial: new URL(environment.pairingUrl).hash.slice(1),
-      },
-    );
-    const application = new DesktopApplication(
-      options.host,
-      options.renderer,
-      environment,
-      credential,
-    );
-    await application.activate();
-    return application;
-  } catch (error) {
-    await environment.stop();
-    throw error;
-  }
+export async function connectDesktop(
+  launch: ServerLaunch,
+  renderer: DesktopRenderer,
+): Promise<DesktopWindowOptions> {
+  const { origin, pairingUrl } = await openServer(
+    homedir(),
+    await serverLaunch(launch),
+    { client: "desktop" },
+  );
+  const { credential } = await exchangeEnvironmentPairing(origin, {
+    label: "Rebase desktop",
+    pairingMaterial: new URL(pairingUrl).hash.slice(1),
+  });
+  return { environmentOrigin: origin, credential, renderer };
 }
 
 export async function exchangeEnvironmentPairing(
@@ -77,49 +55,55 @@ export async function exchangeEnvironmentPairing(
   return EnvironmentPairingExchanged.parse(await response.json());
 }
 
-export class DesktopApplication {
-  private shutdown: Promise<void> | undefined;
-  private stopped = false;
-
-  constructor(
-    private readonly host: DesktopApplicationHost,
-    private readonly renderer: DesktopRenderer,
-    private readonly environment: ManagedEnvironmentServer,
-    private readonly credential: string,
-  ) {}
-
-  async activate() {
-    if (this.shutdown !== undefined || this.host.hasOpenWindows()) return;
-
-    await this.host.openWindow({
-      environmentOrigin: this.environment.origin,
-      credential: this.credential,
-      renderer: this.renderer,
-    });
+async function serverLaunch(launch: ServerLaunch): Promise<ServerLaunch> {
+  if (process.platform === "linux") {
+    const closeChromiumDescriptors = `for path in /proc/self/fd/*; do
+        fd=\${path##*/}
+        if ((fd >= 4)); then exec {fd}>&-; fi
+      done
+      exec "$@"`;
+    return {
+      command: "bash",
+      arguments: [
+        "-c",
+        closeChromiumDescriptors,
+        "--",
+        launch.command,
+        ...launch.arguments,
+      ],
+    };
   }
+  if (process.platform !== "darwin") return launch;
+  const PATH = await loginShellPath(
+    process.env.SHELL ?? "/bin/zsh",
+    process.env.PATH,
+  );
+  return { ...launch, env: { PATH } };
+}
 
-  async beforeQuit(event: DesktopQuitEvent) {
-    if (this.stopped) return;
+const loginShellPathMarker = "__REBASE_LOGIN_SHELL_PATH__";
 
-    event.preventDefault();
-    await this.stopAndQuit();
-  }
-
-  async windowAllClosed() {
-    if (this.host.platform !== "darwin") {
-      await this.stopAndQuit();
-    }
-  }
-
-  stop() {
-    this.shutdown ??= this.environment.stop().finally(() => {
-      this.stopped = true;
-    });
-    return this.shutdown;
-  }
-
-  private async stopAndQuit() {
-    await this.stop();
-    this.host.quit();
-  }
+export function loginShellPath(
+  shell: string,
+  inheritedPath: string | undefined,
+): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const probe = execFile(
+      shell,
+      [
+        "-ilc",
+        `printf '${loginShellPathMarker}%s${loginShellPathMarker}' "$PATH"`,
+      ],
+      { encoding: "utf8", killSignal: "SIGKILL", timeout: 5_000 },
+      (_error, stdout) => {
+        const [, shellPath] = stdout.split(loginShellPathMarker);
+        const entries = [shellPath, inheritedPath].flatMap(
+          (path) => path?.split(":") ?? [],
+        );
+        const path = [...new Set(entries.filter(Boolean))].join(":");
+        resolve(path || undefined);
+      },
+    );
+    probe.stdin?.end();
+  });
 }

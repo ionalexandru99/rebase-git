@@ -1,3 +1,7 @@
+import {
+  type BranchSettings,
+  defaultDeleteSettledAfter,
+} from "#contracts/branch-settling/branch-settling.contract.ts";
 import type { CommitInspection } from "#contracts/commit-inspection/commit-inspection.contract.ts";
 import type { DesktopUpdates } from "#contracts/desktop-updates/desktop-updates.contract.ts";
 import type {
@@ -32,6 +36,10 @@ import type {
 } from "#contracts/repository-refs/repository-refs.contract.ts";
 import type { RepositoryStash } from "#contracts/repository-stashes/repository-stashes.contract.ts";
 import type {
+  WorktreeChanged,
+  WorktreeChanges,
+} from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
+import type {
   GitHostKind,
   GitHostStatus,
   GitStatus,
@@ -65,6 +73,20 @@ export function repositoryRefs(
 
 export function worktree(path: string, branch: string): RepositoryWorktree {
   return { head: { branch, commit: commitId }, main: path === mainPath, path };
+}
+
+export function worktreeChanges(
+  path: string,
+  { unstaged = 0, staged = 0 } = {},
+): WorktreeChanges {
+  return { path, unstaged, staged };
+}
+
+export function worktreeReview(
+  paths: string[],
+  fingerprint = "a".repeat(64),
+): WorktreeChanged {
+  return { _tag: "WorktreeChanged", paths, count: paths.length, fingerprint };
 }
 
 export function mainAndTopicWorktrees(): RepositoryWorktree[] {
@@ -251,6 +273,16 @@ export function catalogEntry(
     color: "blue",
     lastOpenedAt: "2026-09-04T12:00:00.000Z",
     ...entry,
+  };
+}
+
+export function branchSettings(
+  settings: Partial<BranchSettings> = {},
+): BranchSettings {
+  return {
+    autoSettle: true,
+    deleteSettledAfter: defaultDeleteSettledAfter,
+    ...settings,
   };
 }
 

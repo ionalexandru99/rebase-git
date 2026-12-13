@@ -163,6 +163,7 @@ export function usePull() {
     ready: fetch.ready,
     fetching: fetch.fetching,
     fetchFailed: fetch.failed,
+    skippedWorktrees: fetch.status?.skippedWorktrees,
   };
 }
 

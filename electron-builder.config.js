@@ -1,3 +1,4 @@
+import { installNode } from "#packaging/bundled-node.ts";
 import { notarizeDmg } from "./packaging/notarize-dmg.ts";
 
 export default {
@@ -8,13 +9,30 @@ export default {
   },
   files: [
     "package.json",
+    "!node_modules/**",
     {
       from: "src/apps/desktop/dist/package",
       to: ".",
       filter: ["**/*"],
     },
   ],
-  asarUnpack: ["**/process-monitor/**"],
+  beforePack: () =>
+    installNode(
+      "src/apps/desktop/dist/runtime",
+      process.env.TARGET_ARCH ?? process.arch,
+    ),
+  extraResources: [
+    {
+      from: "src/apps/desktop/dist/runtime",
+      to: "runtime",
+      filter: ["**/*", "!node_modules/**"],
+    },
+    {
+      from: "src/apps/desktop/dist/runtime/node_modules/@lydell",
+      to: "runtime/node_modules/@lydell",
+      filter: ["**/*"],
+    },
+  ],
   extraMetadata: {
     main: "main.js",
   },

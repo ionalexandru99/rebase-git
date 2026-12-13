@@ -42,6 +42,7 @@ export type LocalEnvironmentSessionState =
 
 export interface LocalEnvironmentSession
   extends ReadableStore<LocalEnvironmentSessionState> {
+  readonly initialRepositoryPath?: string | undefined;
   readonly start: () => void;
   readonly stop: () => void;
 }

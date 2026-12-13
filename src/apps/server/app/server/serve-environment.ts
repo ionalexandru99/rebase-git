@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
+import { environmentProtocol } from "#contracts/environment-connection/environment-rpc.contract.ts";
 import { createEnvironmentEventPublisher } from "#server/adapters/environment-transport/environment-event-publisher.ts";
 import {
   combineEnvironmentFeatures,
@@ -12,7 +13,10 @@ import {
 } from "#server/adapters/local-git/git-commands.ts";
 import { createLocalRepositoryWatcher } from "#server/adapters/local-git/local-repository-watcher.ts";
 import { productVersion } from "#server/app/runtime/product-version.ts";
-import { acquireRuntimeMarker } from "#server/app/runtime/runtime-marker.ts";
+import {
+  acquireRuntimeMarker,
+  acquireServerLock,
+} from "#server/app/runtime/runtime-marker.ts";
 import { verifyGitVersion } from "#server/app/runtime/runtime-requirements.ts";
 import {
   acquireEnvironmentListener,
@@ -28,6 +32,7 @@ import {
 } from "#server/features/author-avatars/author-avatars.ts";
 import { branchSettlingFeature } from "#server/features/branch-settling/branch-settling.ts";
 import { settleBranchesAfterFetch } from "#server/features/branch-settling/settle-after-fetch.ts";
+import { cliUpdatesFeature } from "#server/features/cli-updates/cli-updates.ts";
 import {
   commandProgressFeature,
   createCommandProgress,
@@ -99,7 +104,6 @@ export interface EnvironmentServerOptions {
   readonly browserAssetsRoot?: string;
   readonly home: string;
   readonly host?: string;
-  readonly pairingReplacesGrantsWithSameLabel?: boolean;
   readonly port?: number;
   readonly requestShutdown?: () => void;
 }
@@ -107,7 +111,7 @@ export interface EnvironmentServerOptions {
 export interface EnvironmentServer {
   readonly environmentId: string;
   readonly origin: string;
-  readonly pairingUrl: string;
+  readonly createPairingUrl: () => string;
   readonly port: number;
 }
 
@@ -117,6 +121,11 @@ export async function startEnvironmentServer(
   const git = createLocalGitCommandRunner();
   await verifyGitVersion(git);
   return acquireScoped(async (scope) => {
+    scope.use(
+      await acquireServerLock(
+        environmentPaths(join(options.home, ".rebase")).runtimeDirectory,
+      ),
+    );
     const dependencies = scope.use(await acquireEnvironment(options.home, git));
     const { close, ...server } = await serveEnvironment(dependencies, options);
     scope.defer(close);
@@ -171,15 +180,11 @@ export function serveEnvironment(
       runtimeMarker(listener, controlToken),
       dependencies.paths.runtimeMarker,
     );
-    const pairing = dependencies.authorization.createPairing({
-      replacesGrantsWithSameLabel:
-        options.pairingReplacesGrantsWithSameLabel ?? false,
-    });
-
     return {
       environmentId: environment.id,
       origin: listener.origin,
-      pairingUrl: `${listener.origin}/pair#${pairing.material}`,
+      createPairingUrl: () =>
+        `${listener.origin}/pair#${dependencies.authorization.createPairing().material}`,
       port: listener.port,
     } satisfies EnvironmentServer;
   });
@@ -273,6 +278,7 @@ export function environmentFeatures(
   const features = combineEnvironmentFeatures([
     environmentAuthorizationFeature(dependencies.authorization),
     environmentFilesystemFeature(),
+    cliUpdatesFeature(dependencies.paths.runtimeDirectory, productVersion()),
     repositoryCatalogFeature(
       dependencies.catalog,
       createRepositoryCreation(dependencies),
@@ -322,6 +328,7 @@ function runtimeMarker(listener: EnvironmentListener, controlToken: string) {
     host: listener.host,
     origin: listener.origin,
     pid: process.pid,
+    protocol: environmentProtocol,
     port: listener.port,
     startedAt: new Date().toISOString(),
     version: productVersion(),

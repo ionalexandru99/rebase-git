@@ -66,7 +66,7 @@ export function settleBranchesAfterFetch({
             : [],
         ),
       );
-      if (!autoSettle && expired.size === 0) return;
+      if (!autoSettle && expired.size === 0) return [];
       const pullRequests = new Map(
         (
           await listPullRequests(
@@ -102,17 +102,16 @@ export function settleBranchesAfterFetch({
           tips.get(name),
         ),
       );
-      const deleted =
-        candidates.length > 0 &&
-        (await deleteSettledBranches(
-          git,
-          access,
-          coordination,
-          directory,
-          candidates,
-        ));
+      const { deleted, skippedWorktrees } = await deleteSettledBranches(
+        git,
+        access,
+        coordination,
+        directory,
+        candidates,
+      );
       if (merged.length > 0 || deleted)
         events.publishChanged(repositoryIds, "Refs");
+      return skippedWorktrees;
     } catch {}
   };
 }
