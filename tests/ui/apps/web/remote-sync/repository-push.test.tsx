@@ -6,7 +6,10 @@ import {
   type PushRejected,
   RepositoryPushApi,
 } from "#contracts/repository-push/repository-push.contract.ts";
-import { RepositoryRefsApi } from "#contracts/repository-refs/repository-refs.contract.ts";
+import {
+  type LocalBranch,
+  RepositoryRefsApi,
+} from "#contracts/repository-refs/repository-refs.contract.ts";
 import {
   fakeRequests,
   idleOperation,
@@ -14,55 +17,36 @@ import {
   respond,
 } from "#tests-support/fake-requests.ts";
 import {
-  commitId,
   fetchStatus,
   repositoryId,
   repositoryRefs,
   repositoryScope,
+  upstream,
   worktree,
 } from "#tests-support/fixtures.ts";
 import { render } from "#tests-support/render.tsx";
-import {
-  PushButton,
-  PushNotice,
-  usePush,
-} from "#web/features/remote-sync/push.tsx";
-import type { PushTarget } from "#web/features/remote-sync/push-target.ts";
 import { RemoteSync } from "#web/features/remote-sync/remote-sync.tsx";
 import type { RequestOptions } from "#web/platform/query/environment-context.tsx";
 import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.tsx";
 
 const reviewed = "9c1e2f71".padEnd(40, "0");
-const scope = { repositoryId: "repo", worktreePath: "/repo" };
+const scope = { repositoryId, worktreePath: "/repo" };
 
-function tracked(ahead: number, behind: number): PushTarget {
+function tracked(ahead: number, behind: number): LocalBranch {
   return {
-    branch: "feature/444-push",
-    remotes: ["origin", "upstream"],
-    upstream: {
-      destination: { remote: "origin", branch: "feature/444-push" },
-      ahead,
-      behind,
-      gone: false,
-      remoteOid: reviewed,
-    },
+    name: "feature/444-push",
+    upstream: upstream("origin/main", { ahead, behind }),
   };
 }
 
-function PushControls({
-  target,
-  pull,
-}: {
-  readonly target: PushTarget;
-  readonly pull: (branch: string) => void;
-}) {
-  const push = usePush(pull);
-  return (
-    <>
-      <PushButton push={push} target={target} operationBusy={false} />
-      <PushNotice push={push} />
-    </>
-  );
+async function reviewForcePush() {
+  const diverged = page.getByRole("button", {
+    name: /Diverged.*3 ahead.*2 behind/,
+  });
+  await expect.element(diverged).toMatchTextContent("Diverged");
+  await diverged.click();
+  await page.getByRole("menuitem", { name: "Force push…" }).click();
+  return page.getByRole("alertdialog", { name: "Force push to origin/main?" });
 }
 
 function pendingPush(aborted: () => void = () => {}) {
@@ -76,7 +60,7 @@ function pendingPush(aborted: () => void = () => {}) {
 }
 
 async function fixture(
-  target: PushTarget,
+  branch: LocalBranch,
   respondTo: (
     command: PushBranch,
     options: RequestOptions,
@@ -86,6 +70,23 @@ async function fixture(
   const pulled = vi.fn<(branch: string) => void>();
   const requests = fakeRequests(
     idleOperation,
+    respond(RepositoryRefsApi.read, async () =>
+      repositoryRefs({
+        branches: [branch],
+        remoteProviders: [
+          { remote: "fork", provider: "git" },
+          { remote: "origin", provider: "git" },
+        ],
+        remoteBranches: [{ remote: "origin", name: "main", target: reviewed }],
+        worktrees: [worktree("/repo", branch.name)],
+      }),
+    ),
+    respond(RepositoryPullApi.fetchStatus, async () => fetchStatus()),
+    respond(RepositoryPullApi.fetch, async () => fetchStatus()),
+    respond(RepositoryPullApi.pull, async (command) => {
+      pulled(command.branch);
+      return { outcome: "UpToDate", stashKept: false } as const;
+    }),
     respond(RepositoryPushApi.push, async (command, options) => {
       pushed(command);
       const failure = await respondTo(command, options);
@@ -93,11 +94,11 @@ async function fixture(
       return { destination: command.destination, target: reviewed };
     }),
   );
-  const tree = (worktreePath: string) => (
+  const tree = (worktreePath: string, toolbar = true) => (
     <RepositoryScopeProvider
       scope={repositoryScope({ ...scope, worktreePath })}
     >
-      <PushControls target={target} pull={pulled} />
+      <RemoteSync>{(actions) => (toolbar ? actions : null)}</RemoteSync>
     </RepositoryScopeProvider>
   );
   const view = await render(tree(scope.worktreePath), {
@@ -106,13 +107,14 @@ async function fixture(
   return {
     pushed,
     pulled,
+    closeToolbar: () => view.rerender(tree(scope.worktreePath, false)),
     switchWorktree: (worktreePath: string) => view.rerender(tree(worktreePath)),
   };
 }
 
 describe("repository push", () => {
   it("pushes a branch without an upstream to origin and tracks it", async () => {
-    const f = await fixture({ branch: "spike", remotes: ["fork", "origin"] });
+    const f = await fixture({ name: "spike" });
 
     await page.getByRole("button", { name: "Push spike" }).click();
 
@@ -135,15 +137,15 @@ describe("repository push", () => {
       detail: "The remote branch moved after you reviewed it.",
     }));
 
-    await page
-      .getByRole("button", { name: /^Force push feature\/444-push/ })
-      .click();
-    const confirmation = page.getByRole("alertdialog", { name: "Force push?" });
+    const confirmation = await reviewForcePush();
     await expect
       .element(confirmation)
       .toMatchTextContent(
-        "Commits on the remote that you don't have will be lost.",
+        "Pushing feature/444-push will remove 2 remote-only commits from the remote branch.",
       );
+    await expect
+      .element(confirmation.getByRole("button", { name: "Cancel" }))
+      .toHaveFocus();
     expect(f.pushed).not.toHaveBeenCalled();
     await confirmation.getByRole("button", { name: "Force push" }).click();
 
@@ -157,6 +159,7 @@ describe("repository push", () => {
     expect(f.pushed).toHaveBeenCalledOnce();
     expect(f.pushed).toHaveBeenCalledWith(
       expect.objectContaining({
+        destination: { remote: "origin", branch: "main" },
         mode: { _tag: "ForceWithLease", expectedOid: reviewed },
       }),
     );
@@ -171,16 +174,19 @@ describe("repository push", () => {
 
     await page
       .getByRole("button", {
-        name: "Push 1 commits to origin/feature/444-push",
+        name: "Push 1 commits to origin/main",
       })
       .click();
-    await page.getByRole("button", { name: "Pull" }).click();
+    await page
+      .getByRole("dialog", { name: "Couldn't push" })
+      .getByRole("button", { name: "Pull" })
+      .click();
 
-    expect(f.pulled).toHaveBeenCalledWith("feature/444-push");
+    await expect.poll(() => f.pulled).toHaveBeenCalledWith("feature/444-push");
   });
 
   it("offers no Pull when a branch without an upstream is rejected", async () => {
-    await fixture({ branch: "spike", remotes: ["origin"] }, async () => ({
+    await fixture({ name: "spike" }, async () => ({
       _tag: "PushRejected",
       reason: "NonFastForward",
       detail: "Updates were rejected because the remote contains work.",
@@ -192,12 +198,16 @@ describe("repository push", () => {
       .element(page.getByText("The remote has commits you don't have."))
       .toBeVisible();
     await expect
-      .element(page.getByRole("button", { name: "Pull" }))
+      .element(
+        page
+          .getByRole("dialog", { name: "Couldn't push" })
+          .getByRole("button", { name: "Pull" }),
+      )
       .not.toBeInTheDocument();
   });
 
   it("pushes while the browser reports that it is offline", async () => {
-    const f = await fixture({ branch: "spike", remotes: ["origin"] });
+    const f = await fixture({ name: "spike" });
     window.dispatchEvent(new Event("offline"));
     try {
       await page.getByRole("button", { name: "Push spike" }).click();
@@ -209,7 +219,7 @@ describe("repository push", () => {
   });
 
   it("cancels a running push from its notification without reporting a failure", async () => {
-    await fixture({ branch: "spike", remotes: ["origin"] }, pendingPush());
+    await fixture({ name: "spike" }, pendingPush());
     const progress = page.getByRole("dialog", { name: "Pushing" });
 
     await page.getByRole("button", { name: "Push spike" }).click();
@@ -228,23 +238,20 @@ describe("repository push", () => {
   it("keeps a running force push in its card across worktree changes and stops it from there", async () => {
     const aborted = vi.fn();
     const f = await fixture(tracked(3, 2), pendingPush(aborted));
-    const forcePush = page.getByRole("button", {
-      name: /^Force push feature\/444-push/,
-    });
-    const confirmation = page.getByRole("alertdialog", { name: "Force push?" });
+    const confirmation = await reviewForcePush();
     const progress = confirmation.getByRole("button", {
       name: "Force pushing",
     });
 
-    await forcePush.click();
     await expect.element(confirmation).toBeVisible();
     await f.switchWorktree("/other");
     await expect.element(confirmation).not.toBeInTheDocument();
 
-    await forcePush.click();
+    await f.switchWorktree("/repo");
+    await reviewForcePush();
     await confirmation.getByRole("button", { name: "Force push" }).click();
     await expect.element(progress).toBeVisible();
-    await f.switchWorktree("/repo");
+    await f.switchWorktree("/other");
 
     await expect.element(progress).toBeVisible();
     expect(aborted).not.toHaveBeenCalled();
@@ -256,38 +263,13 @@ describe("repository push", () => {
 
   it("keeps a running push when the graph toolbar closes", async () => {
     const aborted = vi.fn();
-    const requests = fakeRequests(
-      idleOperation,
-      respond(RepositoryRefsApi.read, async () =>
-        repositoryRefs({
-          branches: [
-            { name: "spike", target: commitId, worktreePath: "/repo" },
-          ],
-          remoteProviders: [{ remote: "origin", provider: "git" }],
-          worktrees: [worktree("/repo", "spike")],
-        }),
-      ),
-      respond(RepositoryPullApi.fetchStatus, async () => fetchStatus()),
-      respond(RepositoryPushApi.push, (command, options) =>
-        pendingPush(aborted)(command, options),
-      ),
-    );
-    const tree = (toolbar: boolean) => (
-      <RepositoryScopeProvider
-        scope={repositoryScope({ repositoryId, worktreePath: "/repo" })}
-      >
-        <RemoteSync>{(actions) => (toolbar ? actions : null)}</RemoteSync>
-      </RepositoryScopeProvider>
-    );
-    const view = await render(tree(true), {
-      environment: { requests },
-    });
+    const f = await fixture({ name: "spike" }, pendingPush(aborted));
     const pushButton = page.getByRole("button", { name: "Push spike" });
     const progress = page.getByRole("dialog", { name: "Pushing" });
 
     await pushButton.click();
     await expect.element(progress).toBeVisible();
-    await view.rerender(tree(false));
+    await f.closeToolbar();
 
     await expect.element(pushButton).not.toBeInTheDocument();
     await expect.element(progress).toBeVisible();

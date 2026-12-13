@@ -207,7 +207,7 @@ describe("repository pull", () => {
     const merged = Promise.withResolvers<BranchPulled>();
     const requests = fakeRequests(
       idleOperation,
-      respond(RepositoryRefsApi.read, async () => refs(1)),
+      respond(RepositoryRefsApi.read, async () => refs(1, 1)),
       respond(RepositoryPullApi.fetchStatus, async () => status),
       respond(RepositoryPullApi.fetch, async () => status),
       respond(RepositoryPullApi.pull, async (command) => {
@@ -228,7 +228,8 @@ describe("repository pull", () => {
       { environment: { requests } },
     );
 
-    await page.getByRole("button", { name: "Pull 1 incoming commit" }).click();
+    await page.getByRole("button", { name: /Diverged/ }).click();
+    await page.getByRole("menuitem", { name: "Pull from origin/main" }).click();
     await expect.element(page.getByText("Branch has diverged")).toBeVisible();
     await expect
       .element(page.getByRole("button", { name: "Rebase" }))
@@ -433,16 +434,17 @@ async function fixture({
   };
 }
 
-function refs(behind: number) {
+function refs(behind: number, ahead = 0) {
   return repositoryRefs({
     branches: [
       {
         name: "main",
         target: commitId,
         worktreePath: "/repo",
-        upstream: upstream("origin/main", { behind }),
+        upstream: upstream("origin/main", { ahead, behind }),
       },
     ],
+    remoteProviders: [{ remote: "origin", provider: "git" }],
     worktrees: [worktree("/repo", "main")],
   });
 }

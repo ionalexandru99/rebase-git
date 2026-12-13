@@ -49,6 +49,7 @@ export function usePush(pull: (branch: string) => void) {
       );
     },
   });
+  const reviewTrigger = useRef<HTMLButtonElement>(null);
   const [review, setReview] = useState<ForcePushReview | null>(null);
   const [pushing, setPushing] = useState(false);
   const running = command.running || pushing;
@@ -95,19 +96,19 @@ export function usePush(pull: (branch: string) => void) {
     canRun: command.canRun,
     running,
     review,
+    reviewTrigger,
+    requestForcePush,
     push: (target: PushTarget) => {
-      const upstream = target.upstream;
-      if (upstream !== undefined && !upstream.gone && upstream.behind > 0) {
-        requestForcePush(target);
-        return;
-      }
       const request = fastForwardRequest(target);
       if (request !== undefined) pushBranch(request, false);
     },
     confirm: () => {
       if (review !== null) pushBranch(forcePushRequest(review), true);
     },
-    cancel: () => setReview(null),
+    cancel: () => {
+      setReview(null);
+      reviewTrigger.current?.focus();
+    },
     stop: command.cancel,
   };
 }
@@ -151,8 +152,6 @@ function pushLabel({ branch, upstream }: PushTarget) {
   if (upstream === undefined || upstream.gone) return `Push ${branch}`;
   const name = destinationName(upstream.destination);
   if (upstream.ahead === 0) return `Push ${branch} to ${name}`;
-  if (upstream.behind > 0)
-    return `Force push ${branch} to ${name}, ${upstream.ahead} ahead and ${upstream.behind} behind`;
   return `Push ${upstream.ahead} commits to ${name}`;
 }
 
@@ -177,11 +176,17 @@ function ForcePushConfirmation({
       onCancel={push.cancel}
       onConfirm={push.confirm}
       onStop={push.stop}
-      title="Force push?"
+      title={`Force push to ${destinationName(review.destination)}?`}
     >
-      {review.removed === 0 ? null : (
-        <p>Commits on the remote that you don't have will be lost.</p>
-      )}
+      <p className="wrap-anywhere">
+        Pushing <strong className="text-foreground">{review.branch}</strong>{" "}
+        will remove{" "}
+        <strong className="text-foreground">
+          {review.removed} remote-only{" "}
+          {review.removed === 1 ? "commit" : "commits"}
+        </strong>{" "}
+        from the remote branch.
+      </p>
     </ConfirmNotice>
   );
 }
