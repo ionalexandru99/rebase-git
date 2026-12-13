@@ -8,6 +8,7 @@ import { useHistoryScope } from "#web/features/commit-graph/scope/use-history-sc
 import { useCompareActions } from "#web/features/comparison/comparison.ts";
 import { useMergeActions } from "#web/features/merge/merge-actions.ts";
 import { OperationRecoveryNotice } from "#web/features/operation-recovery/operation-recovery-toast.tsx";
+import { OperationBadge } from "#web/features/operation-recovery/operation-status.tsx";
 import {
   CurrentPullRequest,
   usePullRequests,
@@ -160,7 +161,7 @@ function Workspace({
               />
             </WorkspacePanel.Sidebar>
             <WorkspacePanel.Main>
-              {() => (
+              {(visible) => (
                 <TerminalSplit terminals={terminals}>
                   <main
                     aria-label="Repository workspace"
@@ -183,6 +184,7 @@ function Workspace({
                       titleActions={
                         <>
                           <WorktreeSwitcher />
+                          {visible && <OperationBadge />}
                           <CurrentPullRequest pullRequests={pullRequests} />
                         </>
                       }
@@ -208,6 +210,7 @@ function Workspace({
               )}
             </WorkspacePanel.Main>
             <WorkspacePanel.Pane
+              status={panelState.expanded && <OperationBadge />}
               lockedTab={rebase.submittingPlan ? "rebase" : undefined}
               uncommitted={uncommitted !== undefined}
               contents={{

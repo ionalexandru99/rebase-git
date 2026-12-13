@@ -2,13 +2,19 @@ import { skipToken } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { WorktreeScope } from "#contracts/git/git-values.contract.ts";
 import { RepositoryOperationsApi } from "#contracts/repository-operations/repository-operations.contract.ts";
+import { useStatusToast } from "#web/features/notifications/notifications.tsx";
 import { operationKindLabel } from "#web/features/operation-recovery/operation-messages.ts";
+import { reportCompletion } from "#web/features/operation-recovery/operation-status.tsx";
 import { useActiveHead } from "#web/features/refs/repository-refs.ts";
 import { useEnvironment } from "#web/platform/query/environment-context.tsx";
 import { useEnvironmentQuery } from "#web/platform/query/environment-query.ts";
 import { useRepositoryScope } from "#web/platform/query/repository-scope.tsx";
 import { describeFailure } from "#web/platform/query/request-failure.ts";
-import { answer, useCommand } from "#web/platform/query/use-command.ts";
+import {
+  answer,
+  type CommandInput,
+  useCommand,
+} from "#web/platform/query/use-command.ts";
 
 const operationRefreshMilliseconds = 10_000;
 
@@ -38,6 +44,7 @@ export function useOperationAction(scope: WorktreeScope | undefined) {
 
 export function useOperationStart(busy: string) {
   const head = useActiveHead();
+  const toast = useStatusToast();
   const operation = useOperation(useRepositoryScope()).data;
   const command = useCommand(RepositoryOperationsApi.start, {
     answers: (value, input) => [
@@ -50,7 +57,17 @@ export function useOperationStart(busy: string) {
   });
   return {
     head,
-    run: command.run,
+    run: async (input: CommandInput<typeof RepositoryOperationsApi.start>) => {
+      const result = await command.run(input);
+      if (result._tag === "Ok")
+        reportCompletion(
+          toast,
+          input.operation,
+          head?.branch ?? "HEAD",
+          result.value,
+        );
+      return result;
+    },
     canRun: command.canRun,
     running: command.running,
     pending: command.latest?.pending

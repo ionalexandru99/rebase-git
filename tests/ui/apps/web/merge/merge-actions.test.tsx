@@ -28,6 +28,7 @@ import {
 import { render } from "#tests-support/render.tsx";
 import { TestWorkspacePanel } from "#tests-support/workspace-panel.tsx";
 import { useMergeActions } from "#web/features/merge/merge-actions.ts";
+import { OperationBadge } from "#web/features/operation-recovery/operation-status.tsx";
 import { useWorkspacePanel } from "#web/features/workspace-panel/workspace-panel-provider.tsx";
 import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.tsx";
 
@@ -55,10 +56,8 @@ type Start = RouteInput<typeof RepositoryOperationsApi.start>;
 
 describe("merge actions", () => {
   it("merges a diverged branch from the graph menu with the keyboard", async () => {
-    const started = vi.fn<(input: Start) => OperationStarted>(() => ({
-      outcome: "Committed",
-      operation: repositoryOperation(),
-    }));
+    const merge = Promise.withResolvers<OperationStarted>();
+    const started = vi.fn((_: Start) => merge.promise);
     const screen = await renderMerge(started);
     const grid = screen.getByRole("grid");
     await grid.getByRole("row", { name: /^Topic,/ }).click();
@@ -77,7 +76,14 @@ describe("merge actions", () => {
       .element(screen.getByRole("menuitem", { name: /^Merge(?! into)/ }))
       .toHaveFocus();
     await userEvent.keyboard("{Enter}");
-    await expect.poll(() => started.mock.calls.length).toBe(1);
+    await expect.element(screen.getByText("Merging topic…")).toBeVisible();
+    merge.resolve({ outcome: "Committed", operation: repositoryOperation() });
+    await expect
+      .element(screen.getByText("Merged topic into main"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Merging topic…"))
+      .not.toBeInTheDocument();
     expect(started).toHaveBeenCalledWith(
       expect.objectContaining({
         expectedHead: main,
@@ -119,6 +125,9 @@ describe("merge actions", () => {
     await expect
       .element(screen.getByRole("status", { name: "Panel" }))
       .toHaveTextContent("closed");
+    await expect
+      .element(screen.getByRole("button", { name: "Open Diffs" }))
+      .toBeVisible();
 
     outcome = "stage";
     await openModes();
@@ -126,6 +135,9 @@ describe("merge actions", () => {
     await expect
       .element(screen.getByRole("status", { name: "Panel" }))
       .toHaveTextContent("changes");
+    await expect
+      .element(screen.getByText("Staged changes from ahead on main"))
+      .toBeVisible();
   });
 
   it("leaves up-to-date sources and busy worktrees disabled with a reason", async () => {
@@ -145,7 +157,9 @@ describe("merge actions", () => {
   });
 });
 
-async function renderMerge(started: (input: Start) => OperationStarted) {
+async function renderMerge(
+  started: (input: Start) => OperationStarted | Promise<OperationStarted>,
+) {
   const history = fakeRepositoryHistory({ commits });
   const requests = fakeRequests(
     idleOperation,
@@ -171,6 +185,7 @@ function MergeGraph({ history }: { readonly history: FakeRepositoryHistory }) {
     <CommitGraphFixture
       reader={history}
       merge={merge}
+      titleActions={<OperationBadge />}
       repositoryName="rebase-test"
       roots={[
         { name: "ahead", oid: historyOid(0), type: "branch" },

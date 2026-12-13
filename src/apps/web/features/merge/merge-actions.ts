@@ -19,6 +19,7 @@ import type { RepositoryHistory } from "#web/features/repository-history/reposit
 import { useWorkspacePanel } from "#web/features/workspace-panel/workspace-panel-provider.tsx";
 import { useRepositoryScope } from "#web/platform/query/repository-scope.tsx";
 import {
+  describeFailure,
   type FailureMessages,
   gitMessage,
 } from "#web/platform/query/request-failure.ts";
@@ -85,13 +86,21 @@ export function useMergeActions(
         mode,
       },
     });
-    if (result._tag === "Ok" && result.value.outcome === "Staged")
-      panel.dispatch({ type: "open", kind: "changes" });
-    errorToast.failure(
-      "merge",
-      result,
-      mergeFailureMessages(source.label, branch),
-    );
+    const openDiffs = () => panel.dispatch({ type: "open", kind: "changes" });
+    if (result._tag === "Ok") {
+      if (result.value.outcome === "Staged") openDiffs();
+      return;
+    }
+    const messages = mergeFailureMessages(source.label, branch);
+    if (
+      result._tag === "Rejected" &&
+      result.failure.reason === "WouldOverwrite"
+    )
+      errorToast.show("merge", describeFailure(result, messages), {
+        label: "Open Diffs",
+        run: openDiffs,
+      });
+    else errorToast.failure("merge", result, messages);
   };
 
   const actionFor = (target: RefSourceTarget): MergeAction | undefined => {

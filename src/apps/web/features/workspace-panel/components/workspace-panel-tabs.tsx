@@ -28,12 +28,14 @@ import { tabKind } from "#web/features/workspace-panel/workspace-panel-state.ts"
 import { cn } from "#web/lib/utils.ts";
 
 export interface WorkspacePanelTabsProps {
+  readonly status?: ReactNode;
   readonly contents?: Partial<Record<WorkspacePanelKind, ReactNode>>;
   readonly uncommitted?: boolean;
   readonly lockedTab?: WorkspacePanelTab | undefined;
 }
 
 export function WorkspacePanelTabs({
+  status,
   contents,
   uncommitted,
   lockedTab,
@@ -111,6 +113,7 @@ export function WorkspacePanelTabs({
             />
           ) : null}
         </div>
+        <div className="max-w-1/2 empty:hidden">{status}</div>
       </div>
       {tabs.map((tab) => {
         return (
