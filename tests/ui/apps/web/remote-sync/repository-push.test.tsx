@@ -17,7 +17,9 @@ import {
   respond,
 } from "#tests-support/fake-requests.ts";
 import {
+  branchUpToDate,
   fetchStatus,
+  remoteBranchUpdated,
   remoteCommitId,
   remoteSyncRefs,
   repositoryId,
@@ -70,13 +72,13 @@ async function fixture(
     respond(RepositoryPullApi.fetch, async () => fetchStatus()),
     respond(RepositoryPullApi.pull, async (command) => {
       pulled(command.branch);
-      return { outcome: "UpToDate", stashKept: false } as const;
+      return branchUpToDate;
     }),
     respond(RepositoryPushApi.push, async (command, options) => {
       pushed(command);
       const failure = await respondTo(command, options);
       if (failure !== null) throw rejected(failure);
-      return { destination: command.destination, target: remoteCommitId };
+      return remoteBranchUpdated(command.destination);
     }),
   );
   const tree = (worktreePath: string, toolbar = true) => (

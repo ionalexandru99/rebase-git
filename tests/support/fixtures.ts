@@ -28,9 +28,14 @@ import type { ChangeDiff } from "#contracts/repository-comparison/repository-com
 import type { ConflictDocument } from "#contracts/repository-conflicts/repository-conflicts.contract.ts";
 import type { RepositoryOperation } from "#contracts/repository-operations/repository-operations.contract.ts";
 import type {
+  BranchPulled,
   PullStash,
   RepositoryFetchStatus,
 } from "#contracts/repository-pull/repository-pull.contract.ts";
+import type {
+  PushDestination,
+  RemoteBranchUpdated,
+} from "#contracts/repository-push/repository-push.contract.ts";
 import type { ReflogEntry } from "#contracts/repository-reflog/repository-reflog.contract.ts";
 import type {
   BranchUpstream,
@@ -119,6 +124,17 @@ export function remoteSyncRefs(
     ],
     worktrees: [worktree(mainPath, branch)],
   });
+}
+
+export const branchUpToDate: BranchPulled = {
+  outcome: "UpToDate",
+  stashKept: false,
+};
+
+export function remoteBranchUpdated(
+  destination: PushDestination,
+): RemoteBranchUpdated {
+  return { destination, target: commitId };
 }
 
 export function branchScenarioRefs(): RepositoryRefs {
