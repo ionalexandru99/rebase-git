@@ -18,10 +18,10 @@ function Workspace() {
   const terminals = useTerminals(environmentId, scope);
   return (
     <div className="flex h-[600px] w-[900px] flex-col">
-      <TerminalToggle terminals={terminals} />
       <TerminalSplit terminals={terminals}>
         <button type="button">Graph</button>
       </TerminalSplit>
+      <TerminalToggle terminals={terminals} />
     </div>
   );
 }
@@ -108,10 +108,38 @@ describe("terminal panel", () => {
     await expect
       .element(screen.getByRole("textbox", { name: "Terminal input" }))
       .toHaveFocus();
+  });
+
+  it("tabs past the hidden terminal and resumes typing in the same shell", async () => {
+    const { screen, server } = await renderTerminals();
+    const show = screen.getByRole("button", { name: "Show terminal" });
+    const input = screen.getByRole("textbox", { name: "Terminal input" });
+
+    await show.click();
+    await expect.element(input).toHaveFocus();
+    const id = server.terminals[0]?.id;
     await userEvent.keyboard("{Control>}`{/Control}");
-    await expect
-      .element(screen.getByRole("button", { name: "Show terminal" }))
-      .toHaveFocus();
+    await expect.element(show).toHaveFocus();
+
+    await screen.getByRole("button", { name: "Graph" }).click();
+    await userEvent.tab();
+    await expect.element(show).toHaveFocus();
+    await userEvent.keyboard("hidden");
+
+    await show.click();
+    await expect.element(input).toHaveFocus();
+    await userEvent.keyboard("x");
+    await expect.poll(() => server.writes).toEqual([{ id, data: "x" }]);
+  });
+
+  it("returns focus to the toggle when the separator collapses the terminal", async () => {
+    const { screen } = await renderTerminals();
+    const show = screen.getByRole("button", { name: "Show terminal" });
+
+    await show.click();
+    await screen.getByRole("separator", { name: "Resize terminal" }).click();
+    await userEvent.keyboard("{End}");
+    await expect.element(show).toHaveFocus();
   });
 
   it("zooms only the terminal text with Ctrl+=, Ctrl+- and Ctrl+0", async () => {

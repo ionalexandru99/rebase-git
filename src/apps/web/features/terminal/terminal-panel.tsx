@@ -7,7 +7,13 @@ import {
   IconTerminal,
   IconX,
 } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { usePanelRef } from "react-resizable-panels";
 import { Button } from "#web/components/ui/button.tsx";
 import {
@@ -58,6 +64,7 @@ export function TerminalSplit({
       </ResizablePanel>
       <ResizableHandle
         aria-label="Resize terminal"
+        data-terminal-pane
         className={cn(
           "z-10 focus-visible:ring-primary/40",
           open ? undefined : "hidden",
@@ -65,6 +72,8 @@ export function TerminalSplit({
       />
       <ResizablePanel
         id="terminal"
+        data-terminal-pane
+        inert={!open}
         panelRef={panelRef}
         collapsible
         collapsedSize={0}
@@ -80,7 +89,7 @@ export function TerminalSplit({
 }
 
 function TerminalPane({ terminals }: { readonly terminals: Terminals }) {
-  const { active, collapsed, focus } = terminals;
+  const { active, collapsed, focus, open } = terminals;
   return (
     <Tabs
       orientation="vertical"
@@ -88,7 +97,6 @@ function TerminalPane({ terminals }: { readonly terminals: Terminals }) {
       onValueChange={(id) => {
         if (typeof id === "string") terminals.select(id);
       }}
-      data-terminal-pane
       className="h-full flex-row bg-repository"
     >
       <section aria-label="Terminal" className="relative min-w-0 flex-1">
@@ -99,7 +107,11 @@ function TerminalPane({ terminals }: { readonly terminals: Terminals }) {
             keepMounted
             className="absolute inset-0 py-1.5 pl-3 data-[hidden]:hidden"
           >
-            <TerminalView id={id} visible={id === active} focus={focus} />
+            <TerminalView
+              id={id}
+              visible={open && id === active}
+              focus={focus}
+            />
           </TabsContent>
         ))}
       </section>
@@ -222,6 +234,15 @@ export function TerminalToggle({
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const { toggle, open } = terminals;
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    if (wasOpen.current && !open) {
+      const focused = document.activeElement;
+      if (focused === document.body || focused?.closest("[data-terminal-pane]"))
+        button.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!isTerminalShortcut(event)) return;
     event.preventDefault();
@@ -229,8 +250,6 @@ export function TerminalToggle({
       void terminals.create();
       return;
     }
-    if (open && document.activeElement?.closest("[data-terminal-pane]"))
-      button.current?.focus();
     toggle();
   });
   useEffect(() => {
