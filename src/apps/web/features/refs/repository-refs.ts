@@ -1,6 +1,7 @@
 import { type Query, type QueryClient, skipToken } from "@tanstack/react-query";
 import { useRef } from "react";
 import {
+  type KeptCheckoutStash,
   type RepositoryRefs,
   RepositoryRefsApi,
   type RepositoryRefTarget,
@@ -95,7 +96,21 @@ function forget(
   void queryClient.resetQueries({ predicate });
 }
 
-const inStashes = "A copy of your changes is in Stashes.";
+function checkoutStashMessage(stash: KeptCheckoutStash, target: string) {
+  const saved = `in Stashes → “Before checking out ${target}” (${stash.oid.slice(0, 8)}).`;
+  switch (stash.outcome) {
+    case "Backup":
+      return `Local changes restored. Backup ${saved}`;
+    case "IndexConflict":
+      return `Staged changes conflict. Your changes are ${saved}`;
+    case "Conflicts":
+      return `${stash.conflicts === 1 ? "1 file has" : `${stash.conflicts} files have`} conflicts. A copy is ${saved}`;
+    case "NotRestored":
+      return `Couldn't fully restore local changes. Your changes are ${saved}`;
+    case "SaveFailed":
+      return `Stashing failed. Check the copy ${saved}`;
+  }
+}
 
 export function useRefActivation({
   refs,
@@ -131,22 +146,22 @@ export function useRefActivation({
       void run({ target: activation.target })
         .then((result) => {
           if (result._tag === "Ok") {
-            if (result.value.stash === "kept")
+            if (typeof result.value.stash === "object")
               statusToast.warning(
                 "checkout",
                 `Checked out ${target.name}`,
-                inStashes,
+                checkoutStashMessage(result.value.stash, target.name),
               );
             else statusToast.close("checkout");
             return;
           }
           errorToast.failure("checkout", result, {
-            CheckoutRejected: ({ reason }) => {
-              if (reason === "StashKept") return inStashes;
-              return reason === "StashFailed"
+            CheckoutStashKept: ({ stash }) =>
+              checkoutStashMessage(stash, target.name),
+            CheckoutRejected: ({ reason }) =>
+              reason === "StashFailed"
                 ? "Local changes could not be stashed."
-                : "Local changes would be overwritten.";
-            },
+                : "Local changes would be overwritten.",
           });
         })
         .finally(() => {

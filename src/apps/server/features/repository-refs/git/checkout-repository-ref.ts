@@ -6,6 +6,7 @@ import {
 import {
   CheckoutRejected,
   type CheckoutRepositoryRef,
+  type KeptCheckoutStash,
   type RepositoryCheckedOut,
   type RepositoryCheckoutFailure,
   type RepositoryRefTarget,
@@ -24,6 +25,7 @@ import {
   type GitLfs,
 } from "#server/features/repository-lfs/git-lfs.ts";
 import { isGitRejected } from "#server/features/repository-refs/git/ref-git.ts";
+import { countConflicts } from "#server/features/repository-stashes/repository-stashes.ts";
 import type { RepositoryAccess } from "#server/repository/repository-access.ts";
 
 const checkoutCommand = {
@@ -73,14 +75,15 @@ async function checkoutWithAutoStash(
   try {
     await runCheckout(git, directory, target);
   } catch (error) {
-    if (!(await restoreStash(git, directory, stash)))
+    const kept = await restoreStash(git, directory, stash);
+    if (kept !== "restored")
       throw {
-        _tag: "CheckoutRejected",
-        reason: "StashKept",
+        _tag: "CheckoutStashKept",
+        stash: kept,
       } satisfies RepositoryCheckoutFailure;
     throw error;
   }
-  return (await restoreStash(git, directory, stash)) ? "restored" : "kept";
+  return restoreStash(git, directory, stash);
 }
 
 function requireWorktree(
@@ -173,10 +176,15 @@ async function stashLocalChanges(
     `${token} before checking out ${target.name}`,
   ]);
   const entry = await findStash(git, directory, token);
-  if (!stashed || entry === undefined)
+  if (entry === undefined)
     throw {
       _tag: "CheckoutRejected",
-      reason: entry === undefined ? "StashFailed" : "StashKept",
+      reason: "StashFailed",
+    } satisfies RepositoryCheckoutFailure;
+  if (!stashed)
+    throw {
+      _tag: "CheckoutStashKept",
+      stash: { oid: entry.commit, outcome: "SaveFailed" },
     } satisfies RepositoryCheckoutFailure;
   return { token, commit: entry.commit };
 }
@@ -261,14 +269,28 @@ async function restoreStash(
   git: GitCommandRunner,
   directory: string,
   stash: { readonly token: string; readonly commit: string },
-) {
+): Promise<"restored" | KeptCheckoutStash> {
+  const oid = stash.commit;
   try {
     await runRepositoryGit(
       git,
       directory,
-      ["stash", "apply", "--index", stash.commit],
+      ["stash", "apply", "--index", oid],
       checkoutCommand,
     );
+  } catch (error) {
+    if (!isGitFailed(error)) throw error;
+    if (/conflicts in index/i.test(error.detail))
+      return { oid, outcome: "IndexConflict" };
+    const conflicts = await countConflicts(git, directory).catch((failure) => {
+      if (!isGitFailed(failure)) throw failure;
+      return 0;
+    });
+    return conflicts > 0
+      ? { oid, outcome: "Conflicts", conflicts }
+      : { oid, outcome: "NotRestored" };
+  }
+  try {
     const current = await findStash(git, directory, stash.token);
     if (current !== undefined)
       await runRepositoryGit(
@@ -277,9 +299,9 @@ async function restoreStash(
         ["stash", "drop", `stash@{${current.index}}`],
         checkoutCommand,
       );
-    return true;
+    return "restored";
   } catch (error) {
-    if (isGitFailed(error)) return false;
+    if (isGitFailed(error)) return { oid, outcome: "Backup" };
     throw error;
   }
 }

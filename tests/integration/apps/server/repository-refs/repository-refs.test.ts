@@ -19,7 +19,7 @@ import { readRepositoryRefs } from "#server/features/repository-refs/git/read-re
 import { acquireRepositoryChangePublisher } from "#server/features/repository-refs/repository-change-publisher.ts";
 import { createRepository, git } from "#tests-support/git.ts";
 import { waitForObservation } from "#tests-support/observation.ts";
-import { openTestEnvironment } from "#tests-support/server.ts";
+import { interruptGit, openTestEnvironment } from "#tests-support/server.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
 
 describe("repository refs", () => {
@@ -193,7 +193,10 @@ describe("repository refs", () => {
 
     expect(result).toMatchObject({
       head: { branch: "feature" },
-      stash: "kept",
+      stash: {
+        oid: await git(fixture.repositoryPath, "rev-parse", "stash"),
+        outcome: "IndexConflict",
+      },
     });
     await expect(
       git(fixture.repositoryPath, "show", "stash^2:README.md"),
@@ -201,6 +204,31 @@ describe("repository refs", () => {
     await expect(
       git(fixture.repositoryPath, "show", "stash:README.md"),
     ).resolves.toBe(contents("working"));
+  });
+
+  it("reports a backup when the edits are restored but dropping the stash fails", async () => {
+    const fixture = await createFixture();
+    const readme = join(fixture.repositoryPath, "README.md");
+    await writeFile(readme, contents("edited"));
+
+    const result = await withRefsService(
+      fixture,
+      ({ refs, repositoryId }) =>
+        refs.checkout({
+          repositoryId,
+          target: { _tag: "LocalBranch", name: "feature" },
+          worktreePath: fixture.repositoryPath,
+        }),
+      interruptGit("stash drop", false),
+    );
+
+    expect(result.stash).toEqual({
+      oid: await git(fixture.repositoryPath, "rev-parse", "stash"),
+      outcome: "Backup",
+    });
+    await expect(readFile(readme, "utf8")).resolves.toBe(
+      contents("edited", "feature"),
+    );
   });
 
   it("restores each worktree's own auto-stash when checkouts overlap", async () => {
