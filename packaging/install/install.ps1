@@ -11,6 +11,20 @@ function Test-RebaseCommand($directory) {
   }
 }
 
+function Move-RebaseDirectory($source, $destination) {
+  $elapsed = [Diagnostics.Stopwatch]::StartNew()
+  $wait = [Threading.SpinWait]::new()
+  while ($true) {
+    try {
+      [IO.Directory]::Move($source, $destination)
+      return
+    } catch [IO.IOException], [UnauthorizedAccessException] {
+      if (($_.Exception.HResult -band 0xffff) -notin 5, 32 -or $elapsed.Elapsed.TotalSeconds -ge 5) { throw }
+      $wait.SpinOnce()
+    }
+  }
+}
+
 $releases = if ($env:REBASE_RELEASE_BASE_URL) { $env:REBASE_RELEASE_BASE_URL } else { "https://github.com/ionalexandru99/rebase-git/releases" }
 $versions = Join-Path $env:USERPROFILE ".rebase\runtime\versions"
 $binDir = Join-Path $env:USERPROFILE ".rebase\bin"
@@ -67,12 +81,12 @@ try {
   if (-not (Test-RebaseCommand $staging)) { throw "The downloaded rebase command does not run." }
   $target = Join-Path $versions $version
   if (-not (Test-Path -LiteralPath $target)) {
-    [IO.Directory]::Move($staging, $target)
+    Move-RebaseDirectory $staging $target
   } elseif (-not (Test-RebaseCommand $target)) {
     $replaced = "$staging.old"
-    [IO.Directory]::Move($target, $replaced)
-    try { [IO.Directory]::Move($staging, $target) }
-    catch { [IO.Directory]::Move($replaced, $target); throw }
+    Move-RebaseDirectory $target $replaced
+    try { Move-RebaseDirectory $staging $target }
+    catch { Move-RebaseDirectory $replaced $target; throw }
     Remove-Item -LiteralPath $replaced -Recurse -Force -ErrorAction SilentlyContinue
   }
 } finally {
