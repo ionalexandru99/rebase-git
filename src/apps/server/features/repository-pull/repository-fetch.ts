@@ -102,8 +102,8 @@ export function acquireRepositoryFetch({
     const skipped = await afterFetch(repository.path, [
       ...repository.repositoryIds,
     ]);
-    if (repository.stopped.signal.aborted) return;
-    if (skipped?.length) repository.skippedWorktrees = skipped;
+    if (repository.stopped.signal.aborted || skipped === undefined) return;
+    if (skipped.length > 0) repository.skippedWorktrees = skipped;
     else if (repository.skippedWorktrees !== undefined)
       delete repository.skippedWorktrees;
     else return;

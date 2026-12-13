@@ -66,7 +66,7 @@ export function settleBranchesAfterFetch({
             : [],
         ),
       );
-      if (!autoSettle && expired.size === 0) return;
+      if (!autoSettle && expired.size === 0) return [];
       const pullRequests = new Map(
         (
           await listPullRequests(

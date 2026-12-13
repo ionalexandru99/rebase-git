@@ -27,6 +27,7 @@ import {
   respond,
 } from "#tests-support/fake-requests.ts";
 import {
+  branchSettings,
   commitId,
   mainAndTopicWorktrees,
   mainPath,
@@ -772,10 +773,9 @@ async function refsEnvironment() {
     respond(RepositoryBranchesApi.unmerged, async (command) =>
       lostOn(command.branches),
     ),
-    respond(BranchSettlingApi.settings, async () => ({
-      autoSettle: true,
-      deleteSettledAfter: 7,
-    })),
+    respond(BranchSettlingApi.settings, async () =>
+      branchSettings({ deleteSettledAfter: 7 }),
+    ),
     reply("settle", BranchSettlingApi.settle, ({ names, settled }) => {
       branches((all) =>
         all.map((branch) => {
