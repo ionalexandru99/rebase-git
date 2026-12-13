@@ -212,13 +212,14 @@ describe("pushing branches", () => {
     expect(await f.tip(f.remote, "refs/heads/main")).toBe(remote);
   });
 
-  it("verifies a cancelled publication at the push URL and finishes tracking it", async () => {
+  it("verifies a cancelled publication and completes its upstream settings without widening fetch", async () => {
     const f = await fixture();
     const destination = { remote: "origin", branch: "topic" };
     await git(f.local, "remote", "set-branches", "origin", "main");
     await git(f.local, "remote", "set-url", "origin", f.other);
     await git(f.local, "remote", "set-url", "--push", "origin", f.remote);
     await git(f.local, "switch", "-c", "topic");
+    await git(f.local, "config", "branch.topic.remote", "origin");
     const target = await commit(f.local, "published");
     await git(f.local, "push", f.remote, "topic");
 
@@ -233,6 +234,9 @@ describe("pushing branches", () => {
     expect(await git(f.local, "config", "branch.topic.merge")).toBe(
       "refs/heads/topic",
     );
+    expect(
+      await git(f.local, "config", "--get-all", "remote.origin.fetch"),
+    ).toBe("+refs/heads/main:refs/remotes/origin/main");
   });
 
   it("reconciles the tracking branch after a cancelled push", async () => {

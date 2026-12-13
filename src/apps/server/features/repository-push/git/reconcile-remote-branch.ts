@@ -71,13 +71,14 @@ export async function reconcileRemoteBranch(
     publish?.target === target &&
     (await readTip(`refs/heads/${publish.branch}`)) === target
   ) {
-    const upstream = await runRepositoryGit(
-      git,
-      directory,
-      ["config", "--get", `branch.${publish.branch}.remote`],
-      { exitCodes: [0, 1] },
-    );
-    if (!upstream)
+    const setting = (key: "remote" | "merge") =>
+      runRepositoryGit(
+        git,
+        directory,
+        ["config", "--get", `branch.${publish.branch}.${key}`],
+        { exitCodes: [0, 1] },
+      );
+    if (!(await setting("remote")) || !(await setting("merge")))
       await runRepositoryGit(git, directory, [
         "-c",
         `remote.${remote}.fetch=${refspec}`,
