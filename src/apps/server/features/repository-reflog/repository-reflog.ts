@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, readdir, readlink } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 import {
   type HeadMoved,
   type ReadRepositoryReflog,
@@ -18,15 +21,20 @@ import {
   isGitFailed,
   runRepositoryGit,
 } from "#server/adapters/local-git/git-commands.ts";
+import { isMissingPath } from "#server/error-inspection.ts";
+import { changeIo } from "#server/features/repository-changes/git/change-failures.ts";
+import { mapConcurrently } from "#server/features/repository-changes/git/change-files.ts";
 import {
   groupReflog,
   parseReflog,
 } from "#server/features/repository-reflog/reflog-entries.ts";
 import { readRefTarget } from "#server/features/repository-refs/git/ref-git.ts";
+import { fingerprint } from "#server/repository/comparison/fingerprint.ts";
 import {
   atRebaseEditStop,
   type RepositoryWritePolicy,
 } from "#server/repository/repository-coordination.ts";
+import { parseWorktreeStatus } from "#server/repository/repository-operation.ts";
 
 const maximumEntries = 2_000;
 const listedDiscards = 20;
@@ -165,54 +173,111 @@ async function requireDiscardConfirmed(
   target: string,
   discard: string | undefined,
 ) {
-  const status = await runRepositoryGit(
-    git,
-    directory,
-    ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
-    {
+  const read = (args: string[]) =>
+    runRepositoryGit(git, directory, args, {
       globalArguments: ["--no-optional-locks"],
       maxOutputBytes: 64 * 1_048_576,
-    },
+    });
+  const [status, diff] = await Promise.all([
+    read([
+      "status",
+      "--porcelain=v2",
+      "-z",
+      "--untracked-files=no",
+      "--no-renames",
+    ]),
+    read([
+      "diff",
+      "-R",
+      "--raw",
+      "-z",
+      "--no-renames",
+      "--ignore-submodules=none",
+      "--diff-filter=ADT",
+      target,
+      "--",
+    ]),
+  ]);
+  const edited = new Set(
+    parseWorktreeStatus(status).status.map((record) => record.slice(3)),
   );
-  const records = status.split("\0").filter((record) => record.length > 3);
-  const untracked = records
-    .filter((record) => record.startsWith("??"))
-    .map((record) => record.slice(3));
-  const overwritten =
-    untracked.length === 0
-      ? []
-      : await readOverwrittenUntracked(git, directory, target, untracked);
-  const paths = [
-    ...records
-      .filter((record) => !record.startsWith("??"))
-      .map((record) => record.slice(3)),
-    ...overwritten,
-  ].sort();
+  const writes: { path: string; mode: string }[] = [];
+  const tracked = new Set<string>();
+  const fields = diff.split("\0");
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [before, after] = fields[i]?.slice(1).split(" ") ?? [];
+    const path = fields[i + 1];
+    if (!path || !after) continue;
+    if (before !== "000000") tracked.add(path);
+    if (after !== "000000") writes.push({ path, mode: after });
+  }
+  const blockers = await changeIo(() =>
+    mapConcurrently(writes, ({ path, mode }) =>
+      blockingPaths(directory, path, mode),
+    ),
+  );
+  for (const files of blockers)
+    for (const file of files) if (!tracked.has(file)) edited.add(file);
+  const paths = [...edited].sort();
   if (paths.length === 0) return;
-  const fingerprint = createHash("sha256")
-    .update(paths.join("\0"))
-    .digest("hex");
-  if (discard === fingerprint) return;
+  const contents = await changeIo(() =>
+    mapConcurrently(paths, (path) => contentIdentity(directory, path)),
+  );
+  const confirmed = fingerprint(
+    target,
+    status,
+    paths.join("\0"),
+    contents.join("\0"),
+  );
+  if (discard === confirmed) return;
   throw {
     _tag: "ResetDiscardsChanges",
     paths: paths.slice(0, listedDiscards),
     count: paths.length,
-    fingerprint,
+    fingerprint: confirmed,
   } satisfies ResetDiscardsChanges;
 }
 
-async function readOverwrittenUntracked(
-  git: GitCommandRunner,
-  directory: string,
-  target: string,
-  untracked: readonly string[],
-) {
-  const output = await runRepositoryGit(
-    git,
-    directory,
-    ["diff", "--name-only", "-z", "--no-renames", "HEAD", target],
-    { maxOutputBytes: 64 * 1_048_576 },
-  );
-  const changed = new Set(output.split("\0"));
-  return untracked.filter((path) => changed.has(path));
+async function blockingPaths(directory: string, path: string, mode: string) {
+  const entry = await worktreeEntry(directory, path);
+  if (!entry) return [];
+  if (!entry.info.isDirectory()) return [entry.path];
+  if (mode === "160000") return [];
+  const entries = await readdir(join(directory, path), {
+    recursive: true,
+    withFileTypes: true,
+  });
+  return entries
+    .filter((child) => !child.isDirectory())
+    .map((child) =>
+      relative(directory, join(child.parentPath, child.name)).replaceAll(
+        sep,
+        "/",
+      ),
+    );
+}
+
+async function worktreeEntry(directory: string, path: string) {
+  let current = "";
+  for (const part of path.split("/")) {
+    current = current ? `${current}/${part}` : part;
+    const info = await lstat(join(directory, current)).catch((error) => {
+      if (isMissingPath(error)) return null;
+      throw error;
+    });
+    if (!info) return;
+    if (!info.isDirectory() || current === path) return { path: current, info };
+  }
+}
+
+async function contentIdentity(directory: string, path: string) {
+  const entry = await worktreeEntry(directory, path);
+  if (entry?.path !== path) return "missing";
+  const file = join(directory, path);
+  const hash = createHash("sha256");
+  if (entry.info.isSymbolicLink())
+    hash.update(await readlink(file, { encoding: "buffer" }));
+  else if (entry.info.isFile())
+    for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return `${entry.info.mode}:${hash.digest("hex")}`;
 }

@@ -1,15 +1,23 @@
-import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import {
   type ReflogRef,
   RepositoryReflogApi,
+  ResetDiscardsChanges,
   type ResetToCommit,
 } from "#contracts/repository-reflog/repository-reflog.contract.ts";
 import {
   createConflictedRebase,
   createRepository,
+  fastImport,
   git,
 } from "#tests-support/git.ts";
 import { openTestEnvironment } from "#tests-support/server.ts";
@@ -81,12 +89,9 @@ describe("repository reflog", () => {
       content: "local\n",
     });
 
-    const discard = await reflog
-      .reset({ target: first, mode: "hard", expectedHead: second })
-      .then(
-        () => undefined,
-        (failure: unknown) => failure,
-      );
+    const discard = await discardWarning(
+      reflog.reset({ target: first, mode: "hard", expectedHead: second }),
+    );
     expect(discard).toMatchObject({
       _tag: "ResetDiscardsChanges",
       paths: ["file.txt"],
@@ -98,7 +103,7 @@ describe("repository reflog", () => {
       target: first,
       mode: "hard",
       expectedHead: second,
-      discard: (discard as { readonly fingerprint: string }).fingerprint,
+      discard: discard.fingerprint,
     });
     expect(await state(path)).toEqual({
       head: first,
@@ -106,6 +111,49 @@ describe("repository reflog", () => {
       unstaged: "",
       content: "one\n",
     });
+  });
+
+  it("requires fresh confirmation for ignored files and untracked paths blocking a hard reset", async () => {
+    const path = await temporaryRepository();
+    await fastImport(
+      path,
+      "commit refs/heads/target\ncommitter Rebase test <rebase@example.test> 0 +0000\ndata 6\ntarget\n" +
+        "M 100644 inline cache/log\ndata 3\nnew\n" +
+        "M 100644 inline folder/nested/file\ndata 3\nnew\n" +
+        "M 100644 inline notes\ndata 3\nnew\n",
+    );
+    await writeFile(join(path, ".gitignore"), "cache/\n");
+    await mkdir(join(path, "cache"));
+    await writeFile(join(path, "cache/log"), "local");
+    await writeFile(join(path, "cache/other"), "keep");
+    await writeFile(join(path, "folder"), "mine");
+    await mkdir(join(path, "notes"));
+    await writeFile(join(path, "notes/draft.txt"), "draft");
+    const reflog = await reflogClient(path);
+    const target = await git(path, "rev-parse", "target");
+    const expectedHead = await git(path, "rev-parse", "HEAD");
+    const reset = (discard?: string) =>
+      reflog.reset({ target, expectedHead, mode: "hard", discard });
+
+    const first = await discardWarning(reset());
+    expect(first).toMatchObject({
+      _tag: "ResetDiscardsChanges",
+      paths: ["cache/log", "folder", "notes/draft.txt"],
+      count: 3,
+    });
+    await writeFile(join(path, "notes/draft.txt"), "final");
+    const second = await discardWarning(reset(first.fingerprint));
+    expect(second.fingerprint).not.toBe(first.fingerprint);
+    expect(await git(path, "rev-parse", "HEAD")).toBe(expectedHead);
+    expect(await readFile(join(path, "notes/draft.txt"), "utf8")).toBe("final");
+
+    await reset(second.fingerprint);
+    expect(await readFile(join(path, "notes"), "utf8")).toBe("new");
+    expect(await readFile(join(path, "cache/log"), "utf8")).toBe("new");
+    expect(await readFile(join(path, "folder/nested/file"), "utf8")).toBe(
+      "new",
+    );
+    expect(await readFile(join(path, "cache/other"), "utf8")).toBe("keep");
   });
 
   it("refuses a stale head and a reset during a rebase", async () => {
@@ -129,6 +177,12 @@ describe("repository reflog", () => {
     });
   });
 });
+
+async function discardWarning(result: Promise<unknown>) {
+  return ResetDiscardsChanges.parse(
+    await result.catch((failure: unknown) => failure),
+  );
+}
 
 async function reflogClient(path: string) {
   const environment = await openTestEnvironment();
