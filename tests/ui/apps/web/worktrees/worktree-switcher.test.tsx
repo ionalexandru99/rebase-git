@@ -16,6 +16,7 @@ import {
   repositoryScope,
   topicPath,
   worktree,
+  worktreeChanges,
 } from "#tests-support/fixtures.ts";
 import { render, testChanges } from "#tests-support/render.tsx";
 import { WorktreeSwitcher } from "#web/features/worktrees/worktree-switcher.tsx";
@@ -164,10 +165,10 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
       await counted;
       return {
         worktrees: [
-          { path: mainPath, unstaged: 0, staged: 0 },
-          { path: topicPath, unstaged: 1, staged: 1 },
-          { path: cleanPath, unstaged: 0, staged: 0 },
-          { path: fixPath, unstaged: 0, staged: 0 },
+          worktreeChanges(mainPath),
+          worktreeChanges(topicPath, { unstaged: 1, staged: 1 }),
+          worktreeChanges(cleanPath),
+          worktreeChanges(fixPath),
         ],
       };
     }),
