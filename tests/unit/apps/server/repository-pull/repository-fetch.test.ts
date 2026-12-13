@@ -142,7 +142,7 @@ function withFetch(options: { readonly setting?: string }) {
   const events = createEnvironmentEventPublisher();
   const fetch = acquireRepositoryFetch({
     access,
-    afterFetch: async () => {},
+    afterFetch: async () => undefined,
     coordination: {
       run: (_directory, _policy, operation) => operation(),
       operation: () => {

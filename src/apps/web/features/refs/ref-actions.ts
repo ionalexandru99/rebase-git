@@ -7,6 +7,7 @@ import type {
   RepositoryRefTarget,
 } from "#contracts/repository-refs/repository-refs.contract.ts";
 import { type Action, submenu } from "#web/components/ui/action-menu.tsx";
+import { settleDetail } from "#web/features/branch-settling/branch-settings.tsx";
 import type { RebaseActionId } from "#web/features/rebase/rebase-actions.ts";
 import {
   type BranchTarget,
@@ -324,6 +325,7 @@ function settleActions(
     action({
       id: "settle",
       label: settled ? "Unsettle" : "Settle",
+      detail: settled ? undefined : settleDetail,
       group: "delete",
       reason: readOnly,
       run: () =>
@@ -540,6 +542,7 @@ const createHere: readonly {
 interface ActionFields {
   readonly id: RefAction["id"];
   readonly label: string;
+  readonly detail?: Action["detail"];
   readonly group?: Action["group"];
   readonly reason?: string | undefined;
   readonly keys?: readonly string[];

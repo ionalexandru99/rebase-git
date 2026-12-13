@@ -13,7 +13,7 @@ export interface Action<Id extends string = string> {
   readonly label: string;
   readonly enabled: boolean;
   readonly reason?: string;
-  readonly detail?: string;
+  readonly detail?: ReactNode;
   readonly icon?: ReactNode;
   readonly keys?: readonly string[];
   readonly group?: "operation" | "edit" | "delete";

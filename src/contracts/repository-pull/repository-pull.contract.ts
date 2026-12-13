@@ -85,6 +85,7 @@ export const RepositoryFetchStatus = z.object({
   defaultIntervalSeconds: z.int().gt(0),
   setting: RepositoryFetchSetting,
   failure: FetchFailed.exactOptional(),
+  skippedWorktrees: z.array(RepositoryPath).readonly().exactOptional(),
 });
 export type RepositoryFetchStatus = z.infer<typeof RepositoryFetchStatus>;
 

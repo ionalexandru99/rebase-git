@@ -2,7 +2,6 @@ import { readdir, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import {
   type CreateWorktree,
-  type RemoveWorktree,
   type RepositoryWorktreeStatus,
   RepositoryWorktreesApi,
   type WorktreeChanged,
@@ -141,7 +140,9 @@ export async function createWorktree(
 
 export async function removeWorktree(
   git: GitCommandRunner,
-  command: Omit<RemoveWorktree, "repositoryId">,
+  command: Omit<WorktreeTarget, "repositoryId"> & {
+    readonly changes: number | "automatic";
+  },
 ) {
   const worktree = await findRemovable(git, command);
   if (worktree === undefined) return {};
@@ -153,7 +154,7 @@ export async function removeWorktree(
   const { unstaged, staged } =
     worktree.missing === true
       ? { unstaged: 0, staged: 0 }
-      : await countChanges(git, worktree.path);
+      : await countChanges(git, worktree.path, command.changes === "automatic");
   const changes = unstaged + staged;
   if (changes > 0 && changes !== command.changes)
     throw { _tag: "WorktreeChanged", changes } satisfies WorktreeChanged;
@@ -263,13 +264,18 @@ async function commitsOnNoBranch(
   return output.trim().length > 0;
 }
 
-async function countChanges(git: GitCommandRunner, directory: string) {
+async function countChanges(
+  git: GitCommandRunner,
+  directory: string,
+  includeIgnored = false,
+) {
   const output = await runRepositoryGit(git, directory, [
     "status",
     "--porcelain",
     "-z",
     "--no-renames",
     "--untracked-files=normal",
+    ...(includeIgnored ? ["--ignored=matching"] : []),
   ]);
   const codes = output
     .split("\0")
