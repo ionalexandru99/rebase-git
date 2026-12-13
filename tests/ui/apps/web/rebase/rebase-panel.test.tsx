@@ -81,6 +81,31 @@ describe("interactive rebase tab", () => {
     expect(f.closed).toHaveBeenCalled();
   });
 
+  it("reveals the active commit before keyboard shortcuts act on it", async () => {
+    const f = await fixture(repositoryOperation(), 32);
+    const plan = f.screen.getByRole("listbox", { name: "Plan" });
+    const first = plan.getByRole("option").first();
+    const last = plan.getByRole("option", { name: /Add engine/ });
+    await first.click();
+    await expect.element(last).not.toBeInViewport();
+    await userEvent.keyboard("{End}");
+    await expect.element(last).toHaveAttribute("aria-selected", "true");
+    await expect.element(last).toBeInViewport({ ratio: 1 });
+    await userEvent.keyboard("{ArrowUp}");
+    const previous = plan.getByRole("option", { name: /wip/ });
+    await expect.element(previous).toHaveAttribute("aria-selected", "true");
+    await expect.element(previous).toBeInViewport({ ratio: 1 });
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}d");
+    await expect.element(previous).toMatchTextContent(/^drop/);
+    await expect.element(previous).toBeInViewport({ ratio: 1 });
+    await expect
+      .element(plan)
+      .toHaveAttribute("aria-activedescendant", previous.element().id);
+    await userEvent.keyboard("{Home}");
+    await expect.element(first).toHaveAttribute("aria-selected", "true");
+    await expect.element(first).toBeInViewport({ ratio: 1 });
+  });
+
   it("refuses to start a squash with nothing older to fold into", async () => {
     const f = await fixture();
     await f.screen
@@ -161,11 +186,21 @@ describe("interactive rebase tab", () => {
   });
 });
 
-async function fixture(operation = repositoryOperation()) {
+async function fixture(operation = repositoryOperation(), extraCommits = 0) {
+  const head = historyOid(5 + extraCommits);
   const started = vi.fn<(command: StartOperation) => void>();
   const closed = vi.fn();
   const history = fakeRepositoryHistory({
     commits: [
+      ...Array.from({ length: extraCommits }, (_, offset) => {
+        const index = extraCommits - offset;
+        return historyCommit(
+          historyOid(5 + index),
+          [historyOid(4 + index)],
+          5 + index,
+          `Extra commit ${index}`,
+        );
+      }),
       historyCommit(fixup, [tests], 5, "fixup! Add tests"),
       historyCommit(tests, [wip], 4, "Add tests"),
       historyCommit(wip, [engine], 3, "wip"),
@@ -182,12 +217,12 @@ async function fixture(operation = repositoryOperation()) {
     respond(RepositoryRefsApi.read, async () =>
       repositoryRefs({
         branches: [
-          { name: "topic", target: fixup, worktreePath: mainPath },
+          { name: "topic", target: head, worktreePath: mainPath },
           { name: "main", target: main },
         ],
         worktrees: [
           {
-            head: { branch: "topic", commit: fixup },
+            head: { branch: "topic", commit: head },
             main: true,
             path: mainPath,
           },
