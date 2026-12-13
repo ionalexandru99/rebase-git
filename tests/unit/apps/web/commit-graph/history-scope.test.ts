@@ -45,7 +45,7 @@ describe("history scope", () => {
     ]);
   });
 
-  it("turns an Automatic edit into Custom without losing the other groups", () => {
+  it("returns to Automatic after removing a temporary branch filter", () => {
     const custom = toggleHistoryRef(
       automaticHistoryScope,
       local("release"),
@@ -59,6 +59,9 @@ describe("history scope", () => {
       selections: [local("topic"), local("main"), local("release")],
     });
     expect(resolved.roots).toContainEqual(root("branch", "release", 5));
+    expect(toggleHistoryRef(custom, local("release"), refs(), "/repo")).toEqual(
+      automaticHistoryScope,
+    );
   });
 
   it("preserves a remote default when its local branch has no target", () => {

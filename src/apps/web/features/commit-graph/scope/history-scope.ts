@@ -85,9 +85,13 @@ export function toggleHistoryRef(
     retained.length === current.selections.length
       ? [...current.selections, target]
       : retained;
-  return next.length === 0
+  const automatic = resolveAutomaticHistorySelections(refs, activeWorktreePath);
+  const keys = new Set(next.map(historyRefKey));
+  return next.length === 0 ||
+    (keys.size === automatic.length &&
+      automatic.every((selection) => keys.has(historyRefKey(selection))))
     ? automaticHistoryScope
-    : { _tag: "Custom", selections: uniqueSelections(next) };
+    : { _tag: "Custom", selections: next };
 }
 
 export function renameHistoryBranch(
@@ -117,21 +121,6 @@ export function historyRefKey(target: HistorySelection): string {
     case "Tag":
       return `tag\0${target.name}`;
   }
-}
-
-export function historyScopesEqual(left: HistoryScope, right: HistoryScope) {
-  if (left._tag !== right._tag) return false;
-  if (left._tag === "Automatic" || right._tag === "Automatic") return true;
-  return (
-    left.selections.length === right.selections.length &&
-    left.selections.every((selection, index) => {
-      const candidate = right.selections[index];
-      return (
-        candidate !== undefined &&
-        historyRefKey(selection) === historyRefKey(candidate)
-      );
-    })
-  );
 }
 
 function resolved(
