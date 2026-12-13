@@ -22,6 +22,7 @@ import {
 } from "#tests-support/render.tsx";
 import { TestWorkspacePanel } from "#tests-support/workspace-panel.tsx";
 import { PersistentNotification } from "#web/features/notifications/persistent-notification.tsx";
+import { OperationHeader } from "#web/features/operation-recovery/operation-controls.tsx";
 import {
   OperationRecoveryNotice,
   OperationRecoveryToast,
@@ -62,6 +63,33 @@ async function fixture(initial = snapshot()) {
   const view = await render(tree());
   return { view, tree, execute, review, refresh, dismiss };
 }
+
+it("hides cached recovery actions until Git answers when the header reopens", async () => {
+  const scope = repositoryScope();
+  const next = Promise.withResolvers<RepositoryOperation>();
+  const read = vi
+    .fn(() => next.promise)
+    .mockResolvedValueOnce(readyToContinue());
+  const header = (
+    <RepositoryScopeProvider scope={scope}>
+      <OperationHeader scope={scope} />
+    </RepositoryScopeProvider>
+  );
+  const view = await render(header, {
+    environment: {
+      requests: fakeRequests(respond(RepositoryOperationsApi.read, read)),
+    },
+  });
+  const resume = page.getByRole("button", { name: "Continue rebase" });
+  await expect.element(resume).toBeEnabled();
+  await view.rerender(null);
+  await view.rerender(header);
+  expect(resume.query()).toBeNull();
+  next.resolve(conflictedRebase({ kind: "merge", progress: null }));
+  await expect
+    .element(page.getByRole("heading", { name: /Merge · 1 conflict/ }))
+    .toBeVisible();
+});
 
 describe("operation recovery toast", () => {
   it("opens conflicts and collapses without dismissing the operation", async () => {

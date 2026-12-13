@@ -18,9 +18,11 @@ import {
 
 const operationRefreshMilliseconds = 10_000;
 
+type OperationRead = "observe" | "recovery" | "poll";
+
 export function useOperation(
   scope: WorktreeScope | undefined,
-  polling = false,
+  mode: OperationRead = "observe",
 ) {
   return useEnvironmentQuery(
     RepositoryOperationsApi.read,
@@ -28,8 +30,9 @@ export function useOperation(
     {
       changes: "index",
       refetchOnWindowFocus: "always",
-      ...(polling
-        ? { staleTime: 0, refetchInterval: operationRefreshMilliseconds }
+      ...(mode === "observe" ? {} : { staleTime: 0 }),
+      ...(mode === "poll"
+        ? { refetchInterval: operationRefreshMilliseconds }
         : {}),
     },
   );
@@ -86,7 +89,7 @@ export function useOperationStart(busy: string) {
 
 export function useWorktreeOperation(
   scope: WorktreeScope | undefined,
-  { polling = false }: { readonly polling?: boolean } = {},
+  mode: OperationRead = "observe",
 ) {
   const active = useRepositoryScope();
   const matches =
@@ -95,7 +98,7 @@ export function useWorktreeOperation(
     active.repositoryId === scope.repositoryId &&
     active.worktreePath === scope.worktreePath;
   const matched = matches ? scope : undefined;
-  const query = useOperation(matched, polling);
+  const query = useOperation(matched, mode);
   const disconnectedAt = useDisconnectedAt();
   const busy = useOperationAction(matched).running;
   if (!matches) return null;
