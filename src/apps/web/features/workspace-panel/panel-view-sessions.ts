@@ -1,3 +1,4 @@
+import type { WorkspacePanelOpenAction } from "#web/features/workspace-panel/workspace-panel-definitions.ts";
 import type {
   PanelViewState,
   WorkspacePanelScope,
@@ -28,17 +29,23 @@ export function createSessionCollection() {
   const sessions = new Map<string, PanelSession>();
   const snapshot = createStore<readonly PanelSession[]>([]);
   const publish = () => snapshot.set([...sessions.values()]);
+  const acquire = (scope: WorkspacePanelScope) => {
+    const key = JSON.stringify([
+      scope.environmentId,
+      scope.repositoryId,
+      scope.logicalRepositoryId,
+      scope.worktreePath,
+    ]);
+    return sessions.get(key) ?? createPanelSession(key, scope);
+  };
   return {
     getSnapshot: snapshot.getSnapshot,
     subscribe: snapshot.subscribe,
-    acquire: (scope: WorkspacePanelScope) => {
-      const key = JSON.stringify([
-        scope.environmentId,
-        scope.repositoryId,
-        scope.logicalRepositoryId,
-        scope.worktreePath,
-      ]);
-      return sessions.get(key) ?? createPanelSession(key, scope);
+    acquire,
+    open: (scope: WorkspacePanelScope, action: WorkspacePanelOpenAction) => {
+      const session = acquire(scope);
+      sessions.set(session.key, session);
+      session.store.dispatch(action);
     },
     attach: (session: PanelSession) => {
       sessions.set(session.key, session);

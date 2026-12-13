@@ -10,6 +10,7 @@ import { type JSX, useState } from "react";
 import type { RepositoryCatalogEntry } from "#contracts/repository-catalog/repository-catalog.contract.ts";
 import { Button } from "#web/components/ui/button.tsx";
 import { Input } from "#web/components/ui/input.tsx";
+import { ProjectOperations } from "#web/features/operation-recovery/project-operations.tsx";
 import { RepositoryBadge } from "#web/features/repository-catalog/repository-badge.tsx";
 import { RepositorySettingsButton } from "#web/features/repository-settings/repository-settings-button.tsx";
 import {
@@ -19,7 +20,7 @@ import {
 
 export type OpenRepository = Pick<
   RepositoryCatalogEntry,
-  "color" | "id" | "name"
+  "color" | "id" | "logicalRepositoryId" | "name"
 >;
 
 export interface ProjectsNavigation {
@@ -30,6 +31,10 @@ export interface ProjectsNavigation {
 }
 
 type RepositoryAction = (repository: OpenRepository) => void;
+type SelectRepository = (
+  repository: OpenRepository,
+  worktreePath?: string,
+) => void;
 
 export function ProjectsSidebar({
   closeRepository,
@@ -48,7 +53,7 @@ export function ProjectsSidebar({
   readonly openProject: () => void;
   readonly openSettings: () => void;
   readonly openRepositorySettings: RepositoryAction;
-  readonly selectRepository: RepositoryAction;
+  readonly selectRepository: SelectRepository;
 }): JSX.Element {
   const [filterQuery, setFilterQuery] = useState("");
   const { status: environmentStatus } = useEnvironment();
@@ -113,7 +118,7 @@ function ExpandedProjectsSidebar({
   readonly openSettings: () => void;
   readonly openRepositorySettings: RepositoryAction;
   readonly projects: readonly OpenRepository[];
-  readonly selectRepository: RepositoryAction;
+  readonly selectRepository: SelectRepository;
   readonly setFilterQuery: (query: string) => void;
 }) {
   return (
@@ -169,7 +174,7 @@ function ExpandedProjectsSidebar({
           </span>
           {projects.map((repository) => (
             <div
-              className={`group grid h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)_1.875rem_1.875rem] items-center rounded-control pr-1.5 pl-2.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${navigation.selectedRepositoryId === repository.id ? "bg-sidebar-accent text-sidebar-accent-foreground" : ""}`}
+              className={`group relative grid h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)_1.875rem_1.875rem] items-center rounded-control pr-1.5 pl-2.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${navigation.selectedRepositoryId === repository.id ? "bg-sidebar-accent text-sidebar-accent-foreground" : ""}`}
               key={repository.id}
             >
               <button
@@ -191,6 +196,10 @@ function ExpandedProjectsSidebar({
                 />
                 <span className="min-w-0 truncate">{repository.name}</span>
               </button>
+              <ProjectOperations
+                repository={repository}
+                onOpen={(path) => selectRepository(repository, path)}
+              />
               <RepositorySettingsButton
                 name={repository.name}
                 onOpen={() => openRepositorySettings(repository)}
@@ -227,7 +236,7 @@ function CollapsedProjectsSidebar({
   readonly openProject: () => void;
   readonly openSettings: () => void;
   readonly projects: readonly OpenRepository[];
-  readonly selectRepository: RepositoryAction;
+  readonly selectRepository: SelectRepository;
 }) {
   return (
     <>
@@ -257,23 +266,29 @@ function CollapsedProjectsSidebar({
           {environmentStatus.status}
         </span>
         {projects.map((repository) => (
-          <button
-            aria-current={
-              isCurrentProject(navigation, repository.id) ? "page" : undefined
-            }
-            aria-label={repository.name}
-            className={`rounded-control outline-none hover:brightness-125 focus-visible:ring-2 focus-visible:ring-sidebar-ring/40 disabled:pointer-events-none disabled:opacity-40 ${navigation.selectedRepositoryId === repository.id ? "ring-[1.5px] ring-sidebar-accent-foreground ring-offset-2 ring-offset-sidebar" : ""}`}
-            disabled={environmentStatus.availability === "unavailable"}
-            key={repository.id}
-            onClick={() => selectRepository(repository)}
-            type="button"
-          >
-            <RepositoryBadge
-              className="size-10 rounded-control text-control"
-              color={repository.color}
-              name={repository.name}
+          <div className="relative grid size-10 shrink-0" key={repository.id}>
+            <button
+              aria-current={
+                isCurrentProject(navigation, repository.id) ? "page" : undefined
+              }
+              aria-label={repository.name}
+              className={`rounded-control outline-none hover:brightness-125 focus-visible:ring-2 focus-visible:ring-sidebar-ring/40 disabled:pointer-events-none disabled:opacity-40 ${navigation.selectedRepositoryId === repository.id ? "ring-[1.5px] ring-sidebar-accent-foreground ring-offset-2 ring-offset-sidebar" : ""}`}
+              disabled={environmentStatus.availability === "unavailable"}
+              onClick={() => selectRepository(repository)}
+              type="button"
+            >
+              <RepositoryBadge
+                className="size-10 rounded-control text-control"
+                color={repository.color}
+                name={repository.name}
+              />
+            </button>
+            <ProjectOperations
+              repository={repository}
+              collapsed
+              onOpen={(path) => selectRepository(repository, path)}
             />
-          </button>
+          </div>
         ))}
       </div>
       <SidebarSettings collapsed openSettings={openSettings} />

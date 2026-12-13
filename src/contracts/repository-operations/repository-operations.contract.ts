@@ -6,6 +6,7 @@ import {
 import {
   ObjectId,
   RefName,
+  RepositoryId,
   RepositoryPath,
   WorktreeScope,
 } from "#contracts/git/git-values.contract.ts";
@@ -147,6 +148,18 @@ export const OperationFailure = z.object({
 });
 export type OperationFailure = z.infer<typeof OperationFailure>;
 export const RepositoryOperationsApi = {
+  paused: repositoryQuery("repositories/operations/paused", {
+    request: z.object({ repositoryId: RepositoryId }),
+    success: z
+      .array(
+        z.object({
+          worktreePath: RepositoryPath,
+          kind: OperationKind.exclude(["idle"]),
+          conflicts: z.int().nonnegative(),
+        }),
+      )
+      .readonly(),
+  }),
   read: repositoryQuery("repositories/operations/read", {
     request: WorktreeScope,
     success: RepositoryOperation,

@@ -1,4 +1,7 @@
-import { repositoryRejected } from "#contracts/git/git-failures.contract.ts";
+import {
+  RepositoryRejected,
+  repositoryRejected,
+} from "#contracts/git/git-failures.contract.ts";
 import {
   type ExecuteOperation,
   type RepositoryOperation,
@@ -18,16 +21,40 @@ import {
   runChange,
 } from "#server/features/repository-operations/operation-outcome.ts";
 import { startOperation } from "#server/features/repository-operations/start-operation.ts";
+import type { RepositoryChangePublisher } from "#server/features/repository-refs/repository-change-publisher.ts";
 import type { RepositoryCoordination } from "#server/repository/repository-coordination.ts";
 
 export function repositoryOperationsFeature(
-  dependencies: RepositoryDependencies,
+  dependencies: RepositoryDependencies & {
+    readonly changes: RepositoryChangePublisher;
+  },
 ): EnvironmentFeature {
-  const { command, query } = repositoryRoutes(dependencies);
-  const { coordination } = dependencies;
+  const { command, query, repository } = repositoryRoutes(dependencies);
+  const { access, coordination, changes } = dependencies;
   const api = RepositoryOperationsApi;
   return {
     routes: [
+      repository(api.paused, async ({ repositoryId }, entry) => {
+        const paused = [];
+        for (const { path, missing } of await access.worktrees(entry.path)) {
+          if (missing) continue;
+          try {
+            await access.requireWorktree({ repositoryId, worktreePath: path });
+            const { kind, unresolvedPaths } =
+              await coordination.operation(path);
+            if (kind !== "idle")
+              paused.push({
+                worktreePath: path,
+                kind,
+                conflicts: unresolvedPaths.length,
+              });
+          } catch (error) {
+            if (!RepositoryRejected.safeParse(error).success) throw error;
+          }
+        }
+        if (paused.length) await changes.watch(entry);
+        return paused;
+      }),
       query(api.read, (input) => coordination.operation(input.worktreePath)),
       command(
         api.execute,

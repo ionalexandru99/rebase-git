@@ -27,7 +27,10 @@ export function OpenProjectScreen({
   onOpenSettings,
   onRepositoryRemembered,
 }: {
-  readonly onOpenRepository: (repository: RepositoryCatalogEntry) => void;
+  readonly onOpenRepository: (
+    repository: RepositoryCatalogEntry,
+    worktreePath?: string,
+  ) => void;
   readonly onRepositoryRemembered: (repository: RepositoryCatalogEntry) => void;
   readonly onOpenSettings: (repositoryId: string) => void;
 }): JSX.Element {

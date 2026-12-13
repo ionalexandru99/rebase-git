@@ -53,7 +53,10 @@ export function useOperationRecovery(
   options: { readonly polling?: boolean } = {},
 ) {
   const repository = useRepositoryScope();
-  const status = useWorktreeOperation(scope, options);
+  const status = useWorktreeOperation(
+    scope,
+    options.polling ? "poll" : "recovery",
+  );
   const matched = status === null ? undefined : scope;
   const action = useOperationAction(matched);
   const errorToast = useErrorToast();
@@ -61,7 +64,7 @@ export function useOperationRecovery(
   const [retrying, setRetrying] = useState(false);
   const [observedKind, setObservedKind] = useState<OperationKind | null>(null);
   const [forgotten, setForgotten] = useState(0);
-  const operation = status?.operation ?? null;
+  const operation = status?.revalidating ? null : (status?.operation ?? null);
   if (operation !== null && operation.kind !== "idle") {
     if (operation.kind !== observedKind) setObservedKind(operation.kind);
     if (finished !== null && finished.submittedAt > forgotten)
