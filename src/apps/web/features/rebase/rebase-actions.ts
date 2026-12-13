@@ -1,8 +1,12 @@
 import { skipToken } from "@tanstack/react-query";
 import { useState } from "react";
 import { RepositoryChangesApi } from "#contracts/repository-changes/repository-changes.contract.ts";
+import type { StartRebase } from "#contracts/repository-operations/repository-operations.contract.ts";
 import { type Action, submenu } from "#web/components/ui/action-menu.tsx";
-import { useErrorToast } from "#web/features/notifications/notifications.tsx";
+import {
+  useErrorToast,
+  useStatusToast,
+} from "#web/features/notifications/notifications.tsx";
 import { useOperationStart } from "#web/features/operation-recovery/use-operation.ts";
 import type { RebasePlanTarget } from "#web/features/rebase/rebase-plan.ts";
 import {
@@ -31,15 +35,41 @@ export interface RebaseActions {
   readonly moving: (target: RefSourceTarget) => readonly string[];
 }
 
+export function useRebaseStart() {
+  const command = useOperationStart("Rebasing…");
+  const errorToast = useErrorToast();
+  const statusToast = useStatusToast();
+  const run = async (
+    expectedHead: string,
+    operation: Omit<StartRebase, "_tag">,
+  ) => {
+    const result = await command.run({
+      expectedHead,
+      operation: { _tag: "Rebase", ...operation },
+    });
+    if (result._tag !== "Ok") {
+      errorToast.failure("rebase", result);
+      return;
+    }
+    if (result.value.stashKept)
+      statusToast.warning(
+        "rebase",
+        "Rebase completed",
+        "Git couldn't fully restore your local changes. A copy is saved in Stashes.",
+      );
+    return result.value;
+  };
+  return { ...command, run };
+}
+
 export function useRebaseActions(
   history: Pick<RepositoryHistory, "ask"> | undefined,
   openPlan?: (target: RebasePlanTarget) => void,
 ): RebaseActions {
   const scope = useRepositoryScope();
   const { refs } = useScopedRepositoryRefs();
-  const command = useOperationStart("Rebasing…");
+  const command = useRebaseStart();
   const { head } = command;
-  const errorToast = useErrorToast();
   const [inspected, setInspected] = useState(false);
   const [range, setRange] = useState<{
     readonly key: string;
@@ -79,19 +109,6 @@ export function useRebaseActions(
       );
   };
 
-  const start = async (source: RefSource, stash: boolean) => {
-    if (head === undefined) return;
-    const result = await command.run({
-      expectedHead: head.commit,
-      operation: {
-        _tag: "Rebase",
-        onto: { ref: source.ref, commit: source.commit },
-        stash,
-      },
-    });
-    errorToast.failure("rebase", result);
-  };
-
   const ontoFor = (target: RefSourceTarget): RebaseChoice | undefined => {
     const source = sourceOf(target);
     if (
@@ -118,7 +135,11 @@ export function useRebaseActions(
         label: "Onto here",
         enabled: reason === undefined,
         ...(reason === undefined ? {} : { reason }),
-        run: () => void start(source, (changed ?? 0) > 0),
+        run: () =>
+          void command.run(head.commit, {
+            onto: { ref: source.ref, commit: source.commit },
+            stash: (changed ?? 0) > 0,
+          }),
       },
     };
   };

@@ -2,10 +2,11 @@ import { useRef, useState } from "react";
 import { CommitInspectionApi } from "#contracts/commit-inspection/commit-inspection.contract.ts";
 import type { PlanStep } from "#contracts/repository-operations/repository-operations.contract.ts";
 import type { Action } from "#web/components/ui/action-menu.tsx";
-import { useErrorToast } from "#web/features/notifications/notifications.tsx";
 import { ConfirmNotice } from "#web/features/notifications/persistent-notification.tsx";
-import { useOperationStart } from "#web/features/operation-recovery/use-operation.ts";
-import { useChangedFileCount } from "#web/features/rebase/rebase-actions.ts";
+import {
+  useChangedFileCount,
+  useRebaseStart,
+} from "#web/features/rebase/rebase-actions.ts";
 import { maximumPlanCommits } from "#web/features/rebase/rebase-plan.ts";
 import {
   type ReadyPlan,
@@ -31,9 +32,8 @@ export function useRewriteCommits(
 ) {
   const repository = useRepositoryScope();
   const { refs } = useScopedRepositoryRefs();
-  const command = useOperationStart("Rebasing…");
+  const command = useRebaseStart();
   const { head } = command;
-  const errorToast = useErrorToast();
   const [plans, setPlans] = useState<
     Partial<Record<Rewrite, RewritePlan | undefined>>
   >({});
@@ -75,18 +75,12 @@ export function useRewriteCommits(
     );
   };
 
-  const start = async (plan: ReadyPlan, steps: readonly PlanStep[]) => {
-    const result = await command.run({
-      expectedHead: plan.head,
-      operation: {
-        _tag: "Rebase",
-        onto: { ref: null, commit: plan.onto },
-        stash: (changed ?? 0) > 0,
-        plan: steps,
-      },
+  const start = (plan: ReadyPlan, steps: readonly PlanStep[]) =>
+    command.run(plan.head, {
+      onto: { ref: null, commit: plan.onto },
+      stash: (changed ?? 0) > 0,
+      plan: steps,
     });
-    errorToast.failure("rebase", result);
-  };
 
   const actions = (): readonly Action[] => {
     if (head === undefined) return [];

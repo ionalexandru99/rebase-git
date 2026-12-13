@@ -42,7 +42,7 @@ const pushed = historyOid(3);
 const topic = historyOid(4);
 
 describe("rebase from the graph menu", () => {
-  it("rebases the checked-out branch onto the row's branch and stashes the changed files", async () => {
+  it("rebases onto the row's branch and points to local changes kept in Stashes", async () => {
     const f = await fixture();
     await f.openMenu("Main one");
     await openRebase();
@@ -61,6 +61,8 @@ describe("rebase from the graph menu", () => {
           },
         }),
       );
+    await expect.element(page.getByText("Rebase completed")).toBeVisible();
+    await expect.element(page.getByText(/saved in Stashes/)).toBeVisible();
   });
 
   it("says why a commit the branch already contains is not a target", async () => {
@@ -165,7 +167,11 @@ async function fixture(failure?: OperationFailure) {
     respond(RepositoryOperationsApi.start, async (command) => {
       started(command);
       if (failure !== undefined) throw rejected(failure);
-      return { outcome: "Rebased" as const, operation: repositoryOperation() };
+      return {
+        outcome: "Rebased" as const,
+        operation: repositoryOperation(),
+        stashKept: true as const,
+      };
     }),
   );
   const screen = await render(

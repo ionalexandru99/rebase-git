@@ -3,10 +3,11 @@ import { CommitInspectionApi } from "#contracts/commit-inspection/commit-inspect
 import type { RepositoryHead } from "#contracts/repository-refs/repository-refs.contract.ts";
 import { Button } from "#web/components/ui/button.tsx";
 import { Input } from "#web/components/ui/input.tsx";
-import { useErrorToast } from "#web/features/notifications/notifications.tsx";
-import { useOperationStart } from "#web/features/operation-recovery/use-operation.ts";
 import { PlanList } from "#web/features/rebase/plan-list.tsx";
-import { useChangedFileCount } from "#web/features/rebase/rebase-actions.ts";
+import {
+  useChangedFileCount,
+  useRebaseStart,
+} from "#web/features/rebase/rebase-actions.ts";
 import {
   type LoadedPlan,
   loadPlan,
@@ -42,10 +43,9 @@ export function PlanEditor({
   const [rows, setRows] = useState<readonly PlanRow[]>([]);
   const [selected, setSelected] = useState(0);
   const [edits, setEdits] = useState<PlanMessages>({});
-  const errorToast = useErrorToast();
   const subject = useRef<HTMLInputElement>(null);
   const changed = useChangedFileCount(true);
-  const command = useOperationStart("Rebasing…");
+  const command = useRebaseStart();
   useEffect(() => {
     let live = true;
     void loadPlan(history, head.commit, target).then((result) => {
@@ -80,17 +80,12 @@ export function PlanEditor({
   };
   const start = async () => {
     if (loaded._tag !== "Ready" || status !== undefined || problem) return;
-    const result = await command.run({
-      expectedHead: head.commit,
-      operation: {
-        _tag: "Rebase",
-        onto: { ref: target.from ? null : target.ref, commit: loaded.onto },
-        stash: (changed ?? 0) > 0,
-        plan: planSteps(rows, messages.values),
-      },
+    const result = await command.run(head.commit, {
+      onto: { ref: target.from ? null : target.ref, commit: loaded.onto },
+      stash: (changed ?? 0) > 0,
+      plan: planSteps(rows, messages.values),
     });
-    if (result._tag !== "Ok") errorToast.failure("rebase", result);
-    else if (result.value.outcome !== "Stopped") close();
+    if (result !== undefined && result.outcome !== "Stopped") close();
   };
 
   if (loaded._tag !== "Ready")
