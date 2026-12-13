@@ -63,7 +63,7 @@ async function serverLaunch(launch: ServerLaunch): Promise<ServerLaunch> {
       done
       exec "$@"`;
     return {
-      command: "/bin/bash",
+      command: "bash",
       arguments: [
         "-c",
         closeChromiumDescriptors,

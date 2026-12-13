@@ -40,6 +40,24 @@ describe.skipIf(process.platform === "win32")("login shell PATH", () => {
 });
 
 describe("desktop command", () => {
+  it("can start the server even when the command directory is blocked", async () => {
+    const home = await mkdtemp(join(tmpdir(), "rebase desktop "));
+    directories.add(home);
+    const source = join(home, "app");
+    const parent = join(
+      home,
+      process.platform === "win32" ? ".rebase" : ".local",
+    );
+    await mkdir(source);
+    await writeFile(join(source, "runtime.js"), "server");
+    await mkdir(parent);
+    await writeFile(join(parent, "bin"), "blocked");
+    vi.stubEnv("PATH", join(parent, "bin"));
+
+    const launch = await installDesktopRuntime(home, source, "1.0.0");
+    expect(await readFile(launch.arguments[0], "utf8")).toBe("server");
+  });
+
   it.each(["desktop", "standalone"])(
     "keeps the standalone launcher when %s is installed first",
     async (first) => {
@@ -53,19 +71,23 @@ describe("desktop command", () => {
       await mkdir(source);
       await writeFile(join(source, "runtime.js"), "first");
       await mkdir(bin, { recursive: true });
+      let previous: string | undefined;
       if (first === "desktop") {
         const installed = await installDesktopRuntime(home, source, "1.0.0");
-        expect(await readFile(installed.arguments[0] ?? "", "utf8")).toBe(
-          "first",
-        );
+        previous = installed.arguments[0];
+        expect(await readFile(previous, "utf8")).toBe("first");
         expect(await readFile(launcher, "utf8")).toContain("desktop");
       }
       await writeFile(launcher, "standalone");
       await writeFile(join(source, "runtime.js"), "second");
       const updated = await installDesktopRuntime(home, source, "1.0.1");
       await removeTemporaryDirectory(source);
-      expect(await readFile(updated.arguments[0] ?? "", "utf8")).toBe("second");
+      expect(await readFile(updated.arguments[0], "utf8")).toBe("second");
       expect(await readFile(launcher, "utf8")).toBe("standalone");
+      if (previous)
+        await expect(readFile(previous)).rejects.toMatchObject({
+          code: "ENOENT",
+        });
     },
   );
 });

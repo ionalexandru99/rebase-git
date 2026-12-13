@@ -5,6 +5,7 @@ import {
   appendFile,
   cp,
   mkdir,
+  readdir,
   readFile,
   rename,
   rm,
@@ -12,7 +13,10 @@ import {
 } from "node:fs/promises";
 import { basename, delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { lt, valid } from "semver";
+import { readRuntimeMarker } from "#server/app/runtime/runtime-marker.ts";
 import { isFileSystemError, isMissingPath } from "#server/error-inspection.ts";
+import { environmentPaths } from "#server/persistence/storage/environment-paths.ts";
 
 const execute = promisify(execFile);
 const windows = process.platform === "win32";
@@ -22,7 +26,8 @@ export async function installDesktopRuntime(
   source: string,
   version: string,
 ) {
-  const root = join(home, ".rebase", "runtime", "desktop");
+  const paths = environmentPaths(join(home, ".rebase"));
+  const root = join(paths.runtimeDirectory, "desktop");
   const directory = join(root, `${version}-${process.arch}`);
   const runtime = join(directory, "runtime.js");
   const node = join(directory, windows ? "node.exe" : "node");
@@ -38,8 +43,32 @@ export async function installDesktopRuntime(
       await rm(staging, { recursive: true, force: true });
     }
   }
-  await installCommand(home, root, basename(directory));
-  return { command: node, arguments: [runtime] };
+  try {
+    await installCommand(home, root, basename(directory));
+    const server = await readRuntimeMarker(paths.runtimeMarker);
+    await removeOldRuntimes(root, version, server?.version);
+  } catch (error) {
+    console.warn("Could not finish setting up the rebase command.", error);
+  }
+  return { command: node, arguments: [runtime] as const };
+}
+
+async function removeOldRuntimes(
+  root: string,
+  version: string,
+  running: string | undefined,
+) {
+  const suffix = `-${process.arch}`;
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.endsWith(suffix)) continue;
+    const previous = entry.name.slice(0, -suffix.length);
+    if (
+      previous !== running &&
+      valid(previous) === previous &&
+      lt(previous, version)
+    )
+      await rm(join(root, entry.name), { recursive: true, force: true });
+  }
 }
 
 async function installCommand(home: string, root: string, version: string) {
