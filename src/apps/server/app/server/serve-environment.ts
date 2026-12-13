@@ -28,6 +28,7 @@ import {
 } from "#server/features/author-avatars/author-avatars.ts";
 import { branchSettlingFeature } from "#server/features/branch-settling/branch-settling.ts";
 import { settleBranchesAfterFetch } from "#server/features/branch-settling/settle-after-fetch.ts";
+import { cliUpdatesFeature } from "#server/features/cli-updates/cli-updates.ts";
 import {
   commandProgressFeature,
   createCommandProgress,
@@ -273,6 +274,7 @@ export function environmentFeatures(
   const features = combineEnvironmentFeatures([
     environmentAuthorizationFeature(dependencies.authorization),
     environmentFilesystemFeature(),
+    cliUpdatesFeature(dependencies.paths.runtimeDirectory, productVersion()),
     repositoryCatalogFeature(
       dependencies.catalog,
       createRepositoryCreation(dependencies),

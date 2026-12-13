@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { inc } from "semver";
-import { releaseArchiveName } from "#server/cli/self-update.ts";
+import { releaseArchiveName, tarCommand } from "#server/cli/self-update.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
 
 interface CommandOutput {
@@ -20,7 +20,10 @@ const windows = process.platform === "win32";
 const { version } = JSON.parse(await readFile("package.json", "utf8")) as {
   readonly version: string;
 };
-const updateVersion = inc(version, "patch") ?? "";
+const stable = inc(version, "patch") ?? "";
+const nightly = `${inc(stable, "patch")}-nightly.20261201.1`;
+const updateVersion = version.includes("-nightly.") ? nightly : stable;
+const brokenVersion = inc(stable, "minor") ?? "";
 const archive = await readFile(
   resolve(process.argv[2] ?? "release", releaseArchiveName(version)),
 );
@@ -42,7 +45,7 @@ const environment = {
 const userPath = windows ? await readUserPath() : undefined;
 
 try {
-  await install();
+  expectOutput(await install(version), 0, `Installed Rebase ${version}.`);
   await verifyTerminal(join(versions, version));
   expect(
     (await readdir(join(versions, version, "process-monitor"))).join(),
@@ -51,6 +54,23 @@ try {
   );
   expectOutput(await rebase(["--version"]), 0, `Rebase ${version}`);
   expectOutput(await rebase(["status"]), 1, "Rebase is not running.");
+  const original = await readFile(launcher, "utf8");
+  expect(
+    (await install(brokenVersion)).code !== 0,
+    true,
+    "broken install rejected",
+  );
+  expect(
+    await readFile(launcher, "utf8"),
+    original,
+    "launcher after failed install",
+  );
+  expectOutput(await rebase(["update", "--version", brokenVersion]), 1, "");
+  expect(
+    await readFile(launcher, "utf8"),
+    original,
+    "launcher after failed update",
+  );
 
   const opened = await rebase([]);
   expectOutput(opened, 0, "Pairing URL: http://localhost:");
@@ -59,6 +79,12 @@ try {
   expect(entry.status, 200, "browser entry status");
   const started = await rebase(["status"]);
   expectOutput(started, 0, `Rebase ${version} is running.`);
+  expectOutput(await install(version), 0, `Installed Rebase ${version}.`);
+  expect(
+    processId(await rebase(["status"])),
+    processId(started),
+    "reinstall keeps the running server",
+  );
 
   const updated = await rebase(["update"]);
   expectOutput(updated, 0, `Updated Rebase to ${updateVersion}.`);
@@ -83,6 +109,17 @@ try {
 
   expectOutput(await rebase(["stop"]), 0, "Stopped Rebase");
   expectOutput(await rebase(["status"]), 1, "Rebase is not running.");
+  expectOutput(await install(), 0, `Installed Rebase ${stable}.`);
+  expectOutput(
+    await install(undefined, "nightly"),
+    0,
+    `Installed Rebase ${nightly}.`,
+  );
+  expect(
+    (await readdir(versions)).sort().join(),
+    [stable, nightly].sort().join(),
+    "installer keeps just the previous release",
+  );
 } finally {
   await rebase(["stop"]).catch(() => undefined);
   release.server.close();
@@ -90,9 +127,13 @@ try {
   await removeTemporaryDirectory(root);
 }
 
-async function install() {
-  const installEnvironment = { ...environment, REBASE_VERSION: version };
-  const output = windows
+async function install(requested?: string, channel?: string) {
+  const installEnvironment = {
+    ...environment,
+    REBASE_VERSION: requested,
+    REBASE_CHANNEL: channel,
+  };
+  return windows
     ? await run(
         "powershell.exe",
         [
@@ -109,7 +150,6 @@ async function install() {
         [resolve("packaging/install/install.sh")],
         installEnvironment,
       );
-  expectOutput(output, 0, `Installed Rebase ${version}.`);
 }
 
 async function verifyTerminal(versionDirectory: string) {
@@ -143,20 +183,39 @@ function rebase(arguments_: readonly string[]) {
 
 async function serveRelease() {
   const files = new Map<string, Buffer>();
-  const checksum = createHash("sha256").update(archive).digest("hex");
-  for (const releaseVersion of [version, updateVersion]) {
+  const broken = releaseArchiveName(brokenVersion);
+  await copyFile("LICENSE", join(root, "LICENSE"));
+  expectOutput(
+    await run(
+      tarCommand(),
+      [windows ? "-acf" : "-czf", broken, "LICENSE"],
+      process.env,
+    ),
+    0,
+    "",
+  );
+  for (const releaseVersion of [version, stable, nightly, brokenVersion]) {
+    const contents =
+      releaseVersion === brokenVersion
+        ? await readFile(join(root, broken))
+        : archive;
+    const checksum = createHash("sha256").update(contents).digest("hex");
     const name = releaseArchiveName(releaseVersion);
-    files.set(`/download/v${releaseVersion}/${name}`, archive);
+    files.set(`/download/v${releaseVersion}/${name}`, contents);
     files.set(
       `/download/v${releaseVersion}/SHA256SUMS`,
       Buffer.from(`${checksum}  ${name}\n`),
     );
   }
   const server = createServer((request, response) => {
-    if (request.url === "/latest") {
+    if (request.url === "/dist-tags") {
       response
-        .writeHead(302, { location: `${url}/tag/v${updateVersion}` })
-        .end();
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ latest: stable, nightly }));
+      return;
+    }
+    if (request.url === "/latest") {
+      response.writeHead(302, { location: `${url}/tag/v${stable}` }).end();
       return;
     }
     const file = files.get(request.url ?? "");
