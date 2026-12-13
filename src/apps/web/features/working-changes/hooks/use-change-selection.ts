@@ -57,7 +57,7 @@ export function useChangeSelection(
         ? null
         : firstChange(changes, conflicted)
       : settled(selection, changes, conflicted);
-  if (selection === null && shown !== null) setSelection(shown);
+  if (selection !== shown) setSelection(shown);
   return [shown, setSelection] as const;
 }
 
@@ -101,11 +101,15 @@ function settled(
       ? selection
       : firstChange(changes, conflicted);
   const { path } = selection;
-  if (selection.section !== "conflicts")
-    return conflicted.includes(path)
-      ? { section: "conflicts", path }
-      : selection;
-  if (conflicted.includes(path)) return selection;
+  if (conflicted.includes(path))
+    return selection.section === "conflicts"
+      ? selection
+      : { section: "conflicts", path };
+  if (
+    selection.section !== "conflicts" &&
+    changes[selection.section].some((file) => file.path === path)
+  )
+    return selection;
   if (changes.staged.some((file) => file.path === path))
     return { section: "staged", path };
   if (changes.unstaged.some((file) => file.path === path))

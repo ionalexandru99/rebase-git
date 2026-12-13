@@ -560,24 +560,35 @@ describe("working changes", () => {
       .toBe(true);
     await page.getByRole("button", { name: "Word wrap" }).click();
   });
-  it("stages a file and retains the unstaged file empty state", async () => {
-    const f = await fixture();
-    await page
-      .getByRole("button", { name: `Stage ${path}`, exact: true })
-      .click();
-    await expect.poll(() => f.mutations.length).toBe(1);
-    expect(f.mutations[0]?.selection).toMatchObject({
-      _tag: "Files",
-      paths: [path],
+  it("follows the last file across staging and unstaging its hunk", async () => {
+    const f = await fixture([], {
+      afterWrite: changeDiff(path, {
+        kind: "text",
+        revision: "diff-two",
+        before,
+        after,
+        patch,
+      }),
     });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button(`Stage ${path}`).click();
     await expect
-      .element(page.getByText("No unstaged changes in this file"))
-      .toBeVisible();
+      .element(button(`Staged ${path}`))
+      .toHaveAttribute("aria-current", "true");
+    await button("Next hunk").click();
+    await button("Unstage hunk").click();
     await expect
-      .element(
-        page.getByRole("button", { name: `Staged ${path}`, exact: true }),
-      )
-      .toBeVisible();
+      .element(button(`Unstaged ${path}`))
+      .toHaveAttribute("aria-current", "true");
+    await diffReady();
+    expect(f.mutations[1]).toMatchObject({
+      action: "unstage",
+      section: "staged",
+      revision: "revision-1",
+      viewed: { section: "staged", path },
+      selection: { _tag: "Lines", path, revision: "diff-two" },
+    });
   });
   it("steps through hunks, discards the selected hunk and selects the next one after the write", async () => {
     const lines = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n";
