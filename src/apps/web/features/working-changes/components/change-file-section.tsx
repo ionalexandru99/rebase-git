@@ -18,6 +18,7 @@ import {
   FileRowName,
   LineCounts,
 } from "#web/features/file-diff/file-row-name.tsx";
+import { fileFilter } from "#web/features/file-diff/file-tree.ts";
 import { useFileHistoryAction } from "#web/features/file-history/file-history.ts";
 import {
   LockMark,
@@ -87,8 +88,9 @@ export function ChangeFileSection({
   const rowSelection = useChangeRowSelection(view, section);
   const { checked } = rowSelection;
   const files = changes?.[section] ?? [];
+  const matches = fileFilter(filter);
   const selected = files
-    .filter((file) => checked.has(file.path))
+    .filter((file) => checked.has(file.path) && matches(file.path))
     .map((file) => file.path);
   const disabled = !writable || busy || loading;
   const label = section === "unstaged" ? "Unstaged" : "Staged";
@@ -147,7 +149,10 @@ export function ChangeFileSection({
       ...largeFiles.actions(paths),
       {
         id: "discard",
-        label: "Discard",
+        label:
+          paths.length === 1
+            ? "Discard 1 file"
+            : `Discard ${paths.length} files`,
         enabled: !disabled && !blocked,
         ...lfsReason(paths),
         group: "delete",
@@ -165,7 +170,10 @@ export function ChangeFileSection({
       tree={preferences.tree}
       filter={filter}
       menu={(row) => {
-        if (row.file === undefined) return rowActions(row.paths, [row.key]);
+        if (row.file === undefined)
+          return rowActions(filter ? row.paths.filter(matches) : row.paths, [
+            row.key,
+          ]);
         const paths = row.paths.every((path) => checked.has(path))
           ? selected
           : row.paths;
