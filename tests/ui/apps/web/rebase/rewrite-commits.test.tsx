@@ -17,6 +17,7 @@ import {
   commitInspection,
   conflictedRebase,
   mainPath,
+  operationStarted,
   repositoryChanges,
   repositoryOperation,
   repositoryRefs,
@@ -221,10 +222,7 @@ async function renderDrop({
           ),
           respond(RepositoryOperationsApi.start, async (input) => {
             started.push(input);
-            return {
-              outcome: "Rebased" as const,
-              operation: repositoryOperation(),
-            };
+            return operationStarted("Rebased");
           }),
         ),
       },

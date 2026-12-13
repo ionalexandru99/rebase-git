@@ -26,7 +26,10 @@ import type {
 import type { Comparison } from "#contracts/repository-comparison/compare-revisions.contract.ts";
 import type { ChangeDiff } from "#contracts/repository-comparison/repository-comparison.contract.ts";
 import type { ConflictDocument } from "#contracts/repository-conflicts/repository-conflicts.contract.ts";
-import type { RepositoryOperation } from "#contracts/repository-operations/repository-operations.contract.ts";
+import type {
+  OperationStarted,
+  RepositoryOperation,
+} from "#contracts/repository-operations/repository-operations.contract.ts";
 import type {
   BranchPulled,
   PullStash,
@@ -284,6 +287,12 @@ export function repositoryOperation(
     steps: null,
     ...operation,
   };
+}
+
+export function operationStarted(
+  outcome: OperationStarted["outcome"],
+): OperationStarted {
+  return { outcome, operation: repositoryOperation() };
 }
 
 export function conflictedRebase(

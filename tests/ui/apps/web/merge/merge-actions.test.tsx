@@ -15,7 +15,7 @@ import {
 } from "#tests-support/fake-requests.ts";
 import {
   mainPath,
-  repositoryOperation,
+  operationStarted,
   repositoryRefs,
   repositoryScope,
 } from "#tests-support/fixtures.ts";
@@ -77,7 +77,7 @@ describe("merge actions", () => {
       .toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect.element(screen.getByText("Merging topic…")).toBeVisible();
-    merge.resolve({ outcome: "Committed", operation: repositoryOperation() });
+    merge.resolve(operationStarted("Committed"));
     await expect
       .element(screen.getByText("Merged topic into main"))
       .toBeVisible();
@@ -106,7 +106,7 @@ describe("merge actions", () => {
           detail: "",
           paths: ["file.txt"],
         });
-      return { outcome: "Staged", operation: repositoryOperation() };
+      return operationStarted("Staged");
     });
     const grid = screen.getByRole("grid");
     const openModes = async () => {
