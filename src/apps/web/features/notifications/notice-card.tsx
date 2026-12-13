@@ -115,7 +115,13 @@ function ProgressRing({
       },
     );
     if (target === 100 && onFilled !== undefined)
-      animation.finished.then(onFilled, () => {});
+      animation.finished.then(
+        () => {
+          motion.current = { from: target, to: target, at: now };
+          onFilled();
+        },
+        () => {},
+      );
     return () => animation.cancel();
   }, [target, onFilled]);
   return (
