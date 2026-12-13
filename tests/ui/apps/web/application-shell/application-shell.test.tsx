@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import {
   type EnvironmentDirectory,
@@ -32,6 +32,8 @@ import { WorkspacePanel } from "#web/features/workspace-panel/workspace-panel.ts
 import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.tsx";
 
 describe("application shell", () => {
+  beforeEach(() => localStorage.clear());
+
   it("opens repository settings from the list without opening its graph", async () => {
     const connected = await connectedSession();
     await render(
@@ -315,11 +317,14 @@ describe("application shell", () => {
     connected.disconnect();
 
     await expect.element(commit).toBeVisible();
-    await expect
-      .element(page.getByRole("button", { name: "Open rebase-test" }))
-      .toBeDisabled();
     await commit.click();
     await expect.element(commit).toHaveAttribute("aria-selected", "true");
+    await page
+      .getByRole("button", { name: "Open project", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Open rebase-test" }).click();
+    await expect.element(commit).toBeVisible();
+    expect(connected.recordOpened).toHaveBeenCalledTimes(1);
   });
 
   it("filters open projects by name", async () => {

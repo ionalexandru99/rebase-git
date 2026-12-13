@@ -1,15 +1,64 @@
-import { useReducer } from "react";
+import { useEffect, useReducer } from "react";
+import { z } from "zod";
+import {
+  RepositoryId,
+  RepositoryPath,
+} from "#contracts/git/git-values.contract.ts";
 import type {
   OpenRepository,
   ProjectsNavigation,
 } from "#web/features/project-navigation/projects-sidebar.tsx";
+import { useRepositoryCatalog } from "#web/features/repository-catalog/use-repository-catalog.ts";
 import type { SettingsSectionId } from "#web/features/settings/settings-sections.ts";
+import { useEnvironment } from "#web/platform/query/environment-context.tsx";
+import { useStoredStore } from "#web/platform/store/stored-store.ts";
 
-export interface Navigation extends ProjectsNavigation {
+const savedProjects = z.object({
+  openRepositoryIds: z.array(RepositoryId),
+  selectedRepositoryId: RepositoryId.optional(),
+  worktreePaths: z.record(RepositoryId, RepositoryPath),
+});
+
+interface OpenProjects {
+  readonly openRepositoryIds: readonly string[];
+  readonly selectedRepositoryId: string | undefined;
+  readonly worktreePaths: Readonly<Record<string, string>>;
+}
+
+function decodeProjects(value: unknown): OpenProjects {
+  const saved = savedProjects.safeParse(value);
+  if (!saved.success)
+    return {
+      openRepositoryIds: [],
+      worktreePaths: {},
+      selectedRepositoryId: undefined,
+    };
+  const { openRepositoryIds, selectedRepositoryId, worktreePaths } = saved.data;
+  return {
+    openRepositoryIds: [...new Set(openRepositoryIds)],
+    selectedRepositoryId:
+      selectedRepositoryId !== undefined &&
+      openRepositoryIds.includes(selectedRepositoryId)
+        ? selectedRepositoryId
+        : undefined,
+    worktreePaths,
+  };
+}
+
+interface NavigationView {
+  readonly sidebarCollapsed: boolean;
+  readonly workspaceView: ProjectsNavigation["workspaceView"];
   readonly settingsSection: SettingsSectionId | undefined;
   readonly repositorySettingsId: string | undefined;
   readonly openProjectRequest: number;
-  readonly worktreePaths: ReadonlyMap<string, string>;
+}
+
+interface NavigationState extends NavigationView {
+  readonly projects: OpenProjects;
+}
+
+export interface Navigation extends NavigationView, ProjectsNavigation {
+  readonly worktreePaths: OpenProjects["worktreePaths"];
 }
 
 export type NavigationAction =
@@ -34,11 +83,38 @@ export type NavigationAction =
 export type Navigate = (action: NavigationAction) => void;
 
 export function useNavigation() {
-  const [navigation, navigate] = useReducer(
+  const { environmentId } = useEnvironment();
+  const { repositories } = useRepositoryCatalog();
+  const store = useStoredStore(
+    `rebase:projects:v1:${environmentId}`,
+    decodeProjects,
+  );
+  const [state, navigate] = useReducer(
     reduceNavigation,
-    undefined,
+    store.getSnapshot(),
     initialNavigation,
   );
+  const { projects, ...view } = state;
+  useEffect(() => {
+    if (environmentId !== undefined) store.set(projects);
+  }, [store, environmentId, projects]);
+  const { openRepositoryIds, selectedRepositoryId, worktreePaths } = projects;
+  const catalog = new Map(
+    repositories.map((repository) => [repository.id, repository]),
+  );
+  const openRepositories = openRepositoryIds.flatMap(
+    (id) => catalog.get(id) ?? [],
+  );
+  const navigation: Navigation = {
+    ...view,
+    openRepositories,
+    selectedRepositoryId,
+    worktreePaths,
+    workspaceView:
+      selectedRepositoryId !== undefined && catalog.has(selectedRepositoryId)
+        ? view.workspaceView
+        : "open-project",
+  };
   return { navigation, navigate };
 }
 
@@ -46,13 +122,13 @@ export function worktreePathFor(
   worktreePaths: Navigation["worktreePaths"],
   repository: { readonly id: string; readonly path: string },
 ) {
-  return worktreePaths.get(repository.id) ?? repository.path;
+  return worktreePaths[repository.id] ?? repository.path;
 }
 
 export function reduceNavigation(
-  navigation: Navigation,
+  navigation: NavigationState,
   action: NavigationAction,
-): Navigation {
+): NavigationState {
   switch (action.type) {
     case "show-open-project":
       return {
@@ -68,10 +144,13 @@ export function reduceNavigation(
     case "switch-worktree":
       return {
         ...navigation,
-        worktreePaths: new Map(navigation.worktreePaths).set(
-          action.repositoryId,
-          action.worktreePath,
-        ),
+        projects: {
+          ...navigation.projects,
+          worktreePaths: {
+            ...navigation.projects.worktreePaths,
+            [action.repositoryId]: action.worktreePath,
+          },
+        },
       };
     case "collapse-sidebar":
       return navigation.sidebarCollapsed === action.collapsed
@@ -85,37 +164,42 @@ export function reduceNavigation(
 }
 
 function openRepository(
-  navigation: Navigation,
+  navigation: NavigationState,
   repository: OpenRepository,
-): Navigation {
-  const alreadyOpen = navigation.openRepositories.some(
-    ({ id }) => id === repository.id,
-  );
+): NavigationState {
+  const { openRepositoryIds } = navigation.projects;
   return {
     ...navigation,
-    openRepositories: alreadyOpen
-      ? navigation.openRepositories
-      : [...navigation.openRepositories, repository],
-    selectedRepositoryId: repository.id,
+    projects: {
+      ...navigation.projects,
+      openRepositoryIds: openRepositoryIds.includes(repository.id)
+        ? openRepositoryIds
+        : [...openRepositoryIds, repository.id],
+      selectedRepositoryId: repository.id,
+    },
     workspaceView: "repository",
     repositorySettingsId: undefined,
   };
 }
 
 function closeRepository(
-  navigation: Navigation,
+  navigation: NavigationState,
   repositoryId: string,
-): Navigation {
+): NavigationState {
+  const { projects } = navigation;
   const selectedRepositoryClosed =
-    navigation.selectedRepositoryId === repositoryId;
+    projects.selectedRepositoryId === repositoryId;
   return {
     ...navigation,
-    openRepositories: navigation.openRepositories.filter(
-      ({ id }) => id !== repositoryId,
-    ),
-    selectedRepositoryId: selectedRepositoryClosed
-      ? undefined
-      : navigation.selectedRepositoryId,
+    projects: {
+      ...projects,
+      openRepositoryIds: projects.openRepositoryIds.filter(
+        (id) => id !== repositoryId,
+      ),
+      selectedRepositoryId: selectedRepositoryClosed
+        ? undefined
+        : projects.selectedRepositoryId,
+    },
     workspaceView: selectedRepositoryClosed
       ? "open-project"
       : navigation.workspaceView,
@@ -126,15 +210,18 @@ function closeRepository(
   };
 }
 
-export function initialNavigation(): Navigation {
+export function initialNavigation(
+  projects = decodeProjects(null),
+): NavigationState {
   return {
-    openRepositories: [],
-    selectedRepositoryId: undefined,
+    projects,
     sidebarCollapsed: false,
-    workspaceView: "open-project",
+    workspaceView:
+      projects.selectedRepositoryId === undefined
+        ? "open-project"
+        : "repository",
     settingsSection: undefined,
     repositorySettingsId: undefined,
     openProjectRequest: 0,
-    worktreePaths: new Map(),
   };
 }

@@ -34,12 +34,6 @@ test("runs a command in the worktree's shell and keeps its output across a reloa
     await expect(terminal).toContainText("42");
 
     await page.reload();
-    await page
-      .getByRole("main", { name: "Open project" })
-      .getByRole("option")
-      .filter({ hasText: "rebase-test" })
-      .first()
-      .click();
     await expect(terminal).toContainText("42");
     await expect(
       page.getByRole("button", { name: "Hide terminal" }),
