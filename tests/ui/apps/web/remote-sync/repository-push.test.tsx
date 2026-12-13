@@ -15,9 +15,11 @@ import {
   idleOperation,
   rejected,
   respond,
+  unanswered,
 } from "#tests-support/fake-requests.ts";
 import {
   branchUpToDate,
+  commitId,
   fetchStatus,
   remoteBranchUpdated,
   remoteCommitId,
@@ -62,6 +64,7 @@ async function fixture(
     command: PushBranch,
     options: RequestOptions,
   ) => Promise<PushRejected | null> = async () => null,
+  verify: () => Promise<string | null> = async () => remoteCommitId,
 ) {
   const pushed = vi.fn<(command: PushBranch) => void>();
   const pulled = vi.fn<(branch: string) => void>();
@@ -74,6 +77,7 @@ async function fixture(
       pulled(command.branch);
       return branchUpToDate;
     }),
+    respond(RepositoryPushApi.verify, verify),
     respond(RepositoryPushApi.push, async (command, options) => {
       pushed(command);
       const failure = await respondTo(command, options);
@@ -208,21 +212,23 @@ describe("repository push", () => {
     }
   });
 
-  it("cancels a running push from its notification without reporting a failure", async () => {
-    await fixture(remoteSyncRefs("spike"), pendingPush());
-    const progress = page.getByRole("dialog", { name: "Pushing" });
+  it("checks an uncertain push again without resending the commit", async () => {
+    const verify = vi
+      .fn<() => Promise<string | null>>()
+      .mockRejectedValueOnce(unanswered)
+      .mockResolvedValue(commitId);
+    const f = await fixture(remoteSyncRefs("spike"), pendingPush(), verify);
 
     await page.getByRole("button", { name: "Push spike" }).click();
-    await expect.element(progress).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
 
-    await expect
-      .element(page.getByRole("button", { name: "Push spike" }))
-      .toBeEnabled();
-    await expect.element(progress).not.toBeInTheDocument();
-    await expect
-      .element(page.getByText("The request was cancelled."))
-      .not.toBeInTheDocument();
+    await page
+      .getByRole("dialog", { name: "Couldn't verify origin/spike" })
+      .getByRole("button", { name: "Verify" })
+      .click();
+    await expect.element(page.getByText("origin/spike updated")).toBeVisible();
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(f.pushed).toHaveBeenCalledOnce();
   });
 
   it("keeps a running force push in its card across worktree changes and stops it from there", async () => {
@@ -249,6 +255,7 @@ describe("repository push", () => {
     await confirmation.getByRole("button", { name: "Cancel" }).click();
     await expect.element(confirmation).not.toBeInTheDocument();
     expect(aborted).toHaveBeenCalledOnce();
+    await expect.element(page.getByText("origin/main unchanged")).toBeVisible();
   });
 
   it("keeps a running push when the graph toolbar closes", async () => {

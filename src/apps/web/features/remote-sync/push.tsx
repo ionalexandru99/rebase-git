@@ -7,6 +7,7 @@ import {
   useStatusToast,
 } from "#web/features/notifications/notifications.tsx";
 import { ConfirmNotice } from "#web/features/notifications/persistent-notification.tsx";
+import { useScopedRepositoryRefs } from "#web/features/refs/repository-refs.ts";
 import {
   describeProgress,
   describePushed,
@@ -32,6 +33,8 @@ export type Push = ReturnType<typeof usePush>;
 export function usePush(pull: (branch: string) => void) {
   const errorToast = useErrorToast();
   const statusToast = useStatusToast();
+  const { refs } = useScopedRepositoryRefs();
+  const verification = useCommand(RepositoryPushApi.verify);
   const title = useRef<string | null>(null);
   const largeFiles = useRef(false);
   const command = useCommand(RepositoryPushApi.push, {
@@ -52,13 +55,52 @@ export function usePush(pull: (branch: string) => void) {
   const reviewTrigger = useRef<HTMLButtonElement>(null);
   const [review, setReview] = useState<ForcePushReview | null>(null);
   const [pushing, setPushing] = useState(false);
-  const running = command.running || pushing;
+  const running = command.running || verification.running || pushing;
   const worktreePath = useRepositoryScope()?.worktreePath;
   const [reviewedIn, setReviewedIn] = useState(worktreePath);
   if (reviewedIn !== worktreePath) {
     setReviewedIn(worktreePath);
     if (!pushing) setReview(null);
   }
+
+  const verify = async (request: PushRequest) => {
+    const { branch, destination, setUpstream } = request;
+    const name = destinationName(destination);
+    const target = refs?.branches.find(
+      (local) => local.name === branch,
+    )?.target;
+    const previous =
+      refs?.remoteBranches.find(
+        (remote) =>
+          remote.remote === destination.remote &&
+          remote.name === destination.branch,
+      )?.target ?? null;
+    statusToast.progress("push", `Checking ${name}`);
+    const result = await verification.run({
+      destination,
+      ...(setUpstream && target ? { publish: { branch, target } } : {}),
+    });
+    if (result._tag !== "Ok")
+      statusToast.warning(
+        "push",
+        `Couldn't verify ${name}`,
+        "Check the remote before pushing again.",
+        {
+          label: "Verify",
+          run: () => void verify(request),
+        },
+      );
+    else if (result.value === target)
+      statusToast.success("push", `${name} updated`);
+    else if (result.value === previous)
+      statusToast.success("push", `${name} unchanged`);
+    else
+      statusToast.warning(
+        "push",
+        `${name} changed`,
+        "Review the branch before pushing again.",
+      );
+  };
 
   const pushBranch = (request: PushRequest, reviewed: boolean) => {
     if (!command.canRun || running) return;
@@ -74,6 +116,7 @@ export function usePush(pull: (branch: string) => void) {
     void command.run(request).then((result) => {
       if (result._tag === "Ok")
         statusToast.success("push", describePushed(request));
+      else if (result._tag === "Cancelled") void verify(request);
       else if (!request.setUpstream && remoteMoved(rejection(result)))
         errorToast.show("push", describeFailure(result, pushFailureMessages), {
           label: "Pull",
