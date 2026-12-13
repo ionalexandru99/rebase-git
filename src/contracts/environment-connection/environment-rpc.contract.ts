@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AuthorAvatarsApi } from "#contracts/author-avatars/author-avatars.contract.ts";
 import { BranchSettlingApi } from "#contracts/branch-settling/branch-settling.contract.ts";
+import { CliUpdatesApi } from "#contracts/cli-updates/cli-updates.contract.ts";
 import { CommandProgressApi } from "#contracts/command-progress/command-progress.contract.ts";
 import { CommitInspectionApi } from "#contracts/commit-inspection/commit-inspection.contract.ts";
 import { DiagnosticsApi } from "#contracts/diagnostics/diagnostics.contract.ts";
@@ -91,6 +92,7 @@ export const EnvironmentSessionApi = {
 
 export const environmentRoutes: readonly AnyEnvironmentRoute[] = [
   EnvironmentSessionApi,
+  CliUpdatesApi,
   EnvironmentAuthorizationApi,
   EnvironmentFilesystemApi,
   RepositoryCatalogApi,

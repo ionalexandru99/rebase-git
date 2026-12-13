@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite-plus";
 
@@ -8,6 +9,7 @@ const downloadSuffixes = {
   linux: "-linux-x86_64.AppImage",
   debian: "-linux-amd64.deb",
 } as const;
+const installers = ["install.sh", "install.ps1"];
 
 type ReleaseAsset = {
   readonly name: string;
@@ -29,12 +31,29 @@ async function releaseAssets(): Promise<readonly ReleaseAsset[]> {
   const { assets } = (await response.json()) as {
     readonly assets: readonly ReleaseAsset[];
   };
+  if (process.env.RELEASE_TAG) {
+    for (const name of [...installers, "SHA256SUMS"]) {
+      if (!assets.some((asset) => asset.name === name))
+        throw new Error(`The release has no ${name} file`);
+    }
+  }
   return assets;
 }
 
 function downloadLinks(): Plugin {
   return {
     name: "rebase-download-links",
+    async generateBundle() {
+      for (const fileName of installers) {
+        this.emitFile({
+          type: "asset",
+          fileName,
+          source: await readFile(
+            new URL(`../../../packaging/install/${fileName}`, import.meta.url),
+          ),
+        });
+      }
+    },
     async transformIndexHtml(html) {
       const assets = await releaseAssets();
       return Object.entries(downloadSuffixes).reduce(

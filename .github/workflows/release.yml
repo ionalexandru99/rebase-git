@@ -660,7 +660,26 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ needs.package.outputs.name }}
           body: |
-            Run `npx rebase-git@${{ needs.package.outputs.version }}` with Node.js 24 and Git 2.34 or newer.
+            Install Git 2.35 or newer. To open Rebase in your browser, install the CLI once and run `rebase` in a new terminal.
+
+            **macOS, Linux and WSL**
+
+            ```sh
+            curl -fsSL https://github.com/${{ github.repository }}/releases/download/${{ needs.package.outputs.tag }}/install.sh | REBASE_VERSION=${{ needs.package.outputs.version }} sh
+            ```
+
+            **Windows PowerShell**
+
+            ```powershell
+            & {
+              $previousVersion = $env:REBASE_VERSION
+              $env:REBASE_VERSION = '${{ needs.package.outputs.version }}'
+              try { irm https://github.com/${{ github.repository }}/releases/download/${{ needs.package.outputs.tag }}/install.ps1 | iex }
+              finally { $env:REBASE_VERSION = $previousVersion }
+            }
+            ```
+
+            Run `rebase update` to upgrade. To try this release once with Node.js 24, run `npx rebase-git@${{ needs.package.outputs.version }}`.
 
             Source commit: `${{ github.sha }}`
             npm package: `rebase-git@${{ needs.package.outputs.version }}`

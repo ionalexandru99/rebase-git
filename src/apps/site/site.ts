@@ -31,7 +31,7 @@ function required<T extends Element>(selector: string): T {
   return element;
 }
 
-function startDownload() {
+function startDownload(system: DesktopSystem | null) {
   const download = required<HTMLElement>("[data-download]");
   const link = required<HTMLAnchorElement>("[data-download-link]");
   const label = required<HTMLElement>("[data-download-label]");
@@ -41,7 +41,6 @@ function startDownload() {
     ...menu.querySelectorAll<HTMLAnchorElement>("[role=menuitem]"),
   ];
 
-  const system = detectSystem();
   const current =
     system === null
       ? undefined
@@ -109,17 +108,22 @@ function startDownload() {
   });
 }
 
-function startCopy() {
-  const button = required<HTMLButtonElement>("[data-copy]");
-  const text = required<HTMLElement>("[data-copy-text]");
-  const label = button.getAttribute("aria-label") ?? "";
+function startCopy(button: HTMLButtonElement) {
+  const text = button.querySelector("code");
+  if (!text?.textContent) throw new Error("Missing command");
+  const command = text.textContent;
+  const label = `Copy ${command}`;
+  button.setAttribute("aria-label", label);
+  button.append(
+    required<HTMLTemplateElement>("#copy-icons").content.cloneNode(true),
+  );
   const reset = () => {
     delete button.dataset.copied;
     button.setAttribute("aria-label", label);
   };
   button.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(text.textContent ?? "");
+      await navigator.clipboard.writeText(command);
       button.dataset.copied = "";
       button.setAttribute("aria-label", "Copied");
     } catch {
@@ -130,5 +134,11 @@ function startCopy() {
   button.addEventListener("blur", reset);
 }
 
-startDownload();
-startCopy();
+const system = detectSystem();
+startDownload(system);
+if (system === "windows") {
+  required("[data-prompt]").textContent = "PS>";
+  required("[data-install]").textContent =
+    "irm https://rebase-git.com/install.ps1 | iex";
+}
+document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach(startCopy);

@@ -5,6 +5,7 @@ import type {
   DesktopUpdateSnapshot,
   DesktopUpdates,
 } from "#contracts/desktop-updates/desktop-updates.contract.ts";
+import { cliUpdate, fakeRequests } from "#tests-support/fake-requests.ts";
 import { desktopUpdates } from "#tests-support/fixtures.ts";
 import { render } from "#tests-support/render.tsx";
 import { SettingsPanel } from "#web/features/settings/settings-panel.tsx";
@@ -52,6 +53,15 @@ describe("settings panel", () => {
 
     await settings.getByRole("button", { name: "Back" }).click();
     expect(closeSettings).toHaveBeenCalledOnce();
+  });
+
+  it("shows a newer CLI version and copies the terminal command", async () => {
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await renderSettings(vi.fn(), undefined, "0.0.3");
+
+    await expect.element(page.getByText("0.0.3 available")).toBeVisible();
+    await page.getByRole("button", { name: "Copy rebase update" }).click();
+    expect(copy).toHaveBeenCalledWith("rebase update");
   });
 
   it("opens licenses from General and keeps General selected", async () => {
@@ -143,7 +153,11 @@ describe("settings panel", () => {
 
   it("keeps settings content inside a narrow viewport", async () => {
     await page.viewport(640, 720);
-    await renderSettings(vi.fn());
+    const version = "0.0.3-nightly.20261213.220";
+    await renderSettings(vi.fn(), undefined, version);
+    const badge = page.getByText(`${version} available`);
+    await expect.element(badge).toBeVisible();
+    expect(badge.element().scrollHeight).toBe(badge.element().clientHeight);
 
     const content = page
       .getByRole("main", { name: "Settings content" })
@@ -156,9 +170,11 @@ describe("settings panel", () => {
 async function renderSettings(
   closeSettings: () => void,
   updates?: DesktopUpdates,
+  availableVersion?: string,
 ) {
   return render(
     <ControlledSettings closeSettings={closeSettings} updates={updates} />,
+    { environment: { requests: fakeRequests(cliUpdate(availableVersion)) } },
   );
 }
 

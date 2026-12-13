@@ -100,10 +100,12 @@ export function SettingsRow({
               {title}
             </h3>
             {value === undefined ? null : (
-              <code className="text-meta text-muted-foreground">{value}</code>
+              <code className="wrap-anywhere text-meta text-muted-foreground">
+                {value}
+              </code>
             )}
             {badge === undefined ? null : (
-              <span className="inline-flex h-4 items-center rounded-control bg-warning-surface px-1 text-badge leading-none font-medium text-warning">
+              <span className="inline-flex min-h-4 items-center rounded-control bg-warning-surface px-1 py-0.5 text-badge leading-tight font-medium wrap-anywhere text-warning">
                 {badge}
               </span>
             )}

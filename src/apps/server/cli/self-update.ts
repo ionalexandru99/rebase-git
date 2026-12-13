@@ -4,7 +4,6 @@ import {
   chmod,
   mkdir,
   readdir,
-  realpath,
   rename,
   rm,
   stat,
@@ -19,11 +18,13 @@ import {
   stopServer,
 } from "#server/cli/background-server.ts";
 import { errorMessage } from "#server/error-inspection.ts";
+import {
+  installedVersionDirectory,
+  latestVersion,
+  releasesUrl,
+} from "#server/features/cli-updates/cli-updates.ts";
 
 const execute = promisify(execFile);
-const defaultReleasesUrl =
-  "https://github.com/ionalexandru99/rebase-git/releases";
-const requestDeadlineMilliseconds = 30_000;
 const downloadDeadlineMilliseconds = 10 * 60_000;
 const windows = process.platform === "win32";
 
@@ -44,7 +45,8 @@ export async function updateInstallation(
     );
   }
   const version =
-    requestedVersion?.replace(/^v/, "") ?? (await latestVersion());
+    requestedVersion?.replace(/^v/, "") ??
+    (await latestVersion(currentVersion));
   if (valid(version) !== version)
     throw new Error(`${version} is not a Rebase release version.`);
   if (
@@ -55,7 +57,9 @@ export async function updateInstallation(
     return;
   }
   const target = join(versions, version);
-  if (!(await exists(target))) {
+  if (await exists(target)) {
+    await verifyExecutable(target);
+  } else {
     process.stdout.write(`Downloading Rebase ${version}...\n`);
     await installRelease(versions, version);
   }
@@ -88,31 +92,6 @@ async function warnOnFailure<A>(warning: string, action: () => Promise<A>) {
   }
 }
 
-async function installedVersionDirectory(versions: string) {
-  const directory = dirname(process.execPath);
-  try {
-    return (await realpath(dirname(directory))) === (await realpath(versions))
-      ? directory
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function latestVersion() {
-  const response = await fetch(`${releasesUrl()}/latest`, {
-    redirect: "manual",
-    signal: AbortSignal.timeout(requestDeadlineMilliseconds),
-  });
-  const tag = response.headers.get("location")?.match(/\/tag\/v([^/]+)$/)?.[1];
-  if (tag === undefined) {
-    throw new Error(
-      `Could not find the latest release: HTTP ${response.status}.`,
-    );
-  }
-  return decodeURIComponent(tag);
-}
-
 async function installRelease(versions: string, version: string) {
   const name = releaseArchiveName(version);
   const releaseUrl = `${releasesUrl()}/download/v${version}`;
@@ -134,10 +113,21 @@ async function installRelease(versions: string, version: string) {
     await writeFile(join(staging, name), archive);
     await execute(tarCommand(), ["-xf", name], { cwd: staging });
     await rm(join(staging, name));
+    await verifyExecutable(staging);
     await rename(staging, join(versions, version));
   } finally {
     await rm(staging, { force: true, recursive: true });
   }
+}
+
+async function verifyExecutable(directory: string) {
+  await execute(
+    windows
+      ? (process.env.ComSpec ?? "cmd.exe")
+      : join(directory, "bin", "rebase"),
+    windows ? ["/d", "/c", ".\\rebase.cmd", "--version"] : ["--version"],
+    { cwd: join(directory, "bin"), windowsHide: true, timeout: 30_000 },
+  );
 }
 
 async function writeLauncher(home: string, versions: string, version: string) {
@@ -156,7 +146,7 @@ async function writeLauncher(home: string, versions: string, version: string) {
 
 async function removeVersionsExcept(versions: string, kept: readonly string[]) {
   for (const entry of await readdir(versions).catch(() => [])) {
-    if (kept.includes(entry)) continue;
+    if (kept.includes(entry) || valid(entry) !== entry) continue;
     await rm(join(versions, entry), { force: true, recursive: true }).catch(
       () => undefined,
     );
@@ -178,10 +168,6 @@ async function download(url: string) {
     throw new Error(`Could not download ${url}: HTTP ${response.status}.`);
   }
   return Buffer.from(await response.arrayBuffer());
-}
-
-function releasesUrl() {
-  return process.env.REBASE_RELEASE_BASE_URL ?? defaultReleasesUrl;
 }
 
 export function tarCommand() {
