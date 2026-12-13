@@ -746,6 +746,29 @@ describe("working changes", () => {
     await expect.poll(f.diffReads).toBeGreaterThan(diffReads);
     await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
   });
+  it("clears only the submitted amend draft and keeps the normal draft on reopen", async () => {
+    const f = await fixture();
+    const subject = page.getByLabelText("Commit subject");
+    const description = page.getByLabelText("Commit description");
+    const amend = page.getByRole("checkbox", { name: "Amend last commit" });
+    await subject.fill("Next commit");
+    await description.fill("Work in progress");
+    await amend.click();
+    await expect.element(subject).toHaveValue("Old commit message");
+    await subject.fill("Revised commit");
+    await page.getByRole("button", { name: "Amend commit" }).click();
+
+    await expect.element(amend).not.toBeChecked();
+    await expect.element(subject).toHaveValue("Next commit");
+    await expect.element(description).toHaveValue("Work in progress");
+
+    await f.view.unmount();
+    await fixture([], { repositoryId: f.repositoryId, draftKey: f.draftKey });
+    await expect.element(subject).toHaveValue("Next commit");
+    await expect.element(description).toHaveValue("Work in progress");
+    await amend.click();
+    await expect.element(subject).toHaveValue("Old commit message");
+  });
   it("amends without reporting its own HEAD move as an outside change", async () => {
     const f = await fixture([], {
       staged: [changedFile("src/other.ts")],
