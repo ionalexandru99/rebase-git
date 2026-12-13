@@ -131,7 +131,7 @@ export function useWorkingChangesView({
     });
     if (result._tag !== "Ok") return errorToast.failure(action, result);
     const { discarded } = result.value;
-    if (discarded === null) return discardUndo.clear();
+    if (discarded === null) return;
     discardUndo.add({
       discarded,
       paths: selectedPaths(current, section, selected),
@@ -149,7 +149,6 @@ export function useWorkingChangesView({
       message: commitMessage(draft.draft),
     });
     if (result._tag !== "Ok") return errorToast.failure("commit", result);
-    discardUndo.clear();
     draft.clear();
     setAmend(amendOff);
   };

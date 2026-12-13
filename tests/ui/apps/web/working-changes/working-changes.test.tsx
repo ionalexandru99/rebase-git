@@ -661,6 +661,24 @@ describe("working changes", () => {
       .toEqual([discardedChanges("2"), discardedChanges("1")]);
     await expect.element(page.getByRole("status")).not.toBeInTheDocument();
   });
+  it("keeps discard undo through staging, unstaging and committing another file", async () => {
+    const f = await fixture(["report.ts"]);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("Discard unstaged report.ts").click();
+    await button(`Stage ${path}`).click();
+    await button(`Unstage ${path}`).click();
+    await button(`Stage ${path}`).click();
+    const subject = page.getByRole("textbox", { name: "Commit subject" });
+    await subject.fill("Update status");
+    await button("Commit 1 file").click();
+    await expect.element(subject).toHaveValue("");
+
+    await page.getByRole("button", { name: /to undo$/ }).click();
+    await expect
+      .poll(() => f.undos.map(({ discarded }) => discarded))
+      .toEqual([discardedChanges("1")]);
+  });
   it("commits every change when nothing is staged", async () => {
     const f = await fixture(["src/other.ts"]);
     await page

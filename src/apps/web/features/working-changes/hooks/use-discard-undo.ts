@@ -51,7 +51,6 @@ export function useDiscardUndo(
         ? null
         : ({ title: discardTitle(discards), undo } satisfies DiscardNotice),
     add: (discard: Discard) => keep([...latest.current, discard]),
-    clear: () => keep([]),
   };
 }
 
