@@ -60,7 +60,7 @@ export function ProjectsSidebar({
   const projects =
     environmentStatus.connectionState === "PairingRequired"
       ? []
-      : filterRepositories(navigation.openRepositories, filterQuery);
+      : navigation.openRepositories;
 
   return (
     <nav
@@ -87,7 +87,7 @@ export function ProjectsSidebar({
           openProject={openProject}
           openSettings={openSettings}
           openRepositorySettings={openRepositorySettings}
-          projects={projects}
+          projects={filterRepositories(projects, filterQuery)}
           selectRepository={selectRepository}
           setFilterQuery={setFilterQuery}
         />

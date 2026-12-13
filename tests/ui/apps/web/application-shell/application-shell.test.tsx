@@ -327,7 +327,7 @@ describe("application shell", () => {
     expect(connected.recordOpened).toHaveBeenCalledTimes(1);
   });
 
-  it("filters open projects by name", async () => {
+  it("filters open projects by name only while the sidebar is expanded", async () => {
     const connected = await connectedSession();
     await render(
       <ApplicationShell
@@ -349,6 +349,17 @@ describe("application shell", () => {
     const filter = page.getByRole("textbox", { name: "Filter projects" });
 
     await filter.fill("payments");
+    await expect.element(sidebarProject).not.toBeInTheDocument();
+
+    await page
+      .getByRole("button", { name: "Collapse Projects sidebar" })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: "rebase-test", exact: true }))
+      .toBeVisible();
+
+    await page.getByRole("button", { name: "Expand Projects sidebar" }).click();
+    await expect.element(filter).toHaveValue("payments");
     await expect.element(sidebarProject).not.toBeInTheDocument();
 
     await filter.fill(" REBASE ");
