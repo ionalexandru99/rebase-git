@@ -115,12 +115,9 @@ export function useWorktrees(wanted: boolean) {
   }>();
   const removeNow = async (row: WorktreeRow, changes: number) => {
     const missing = row.worktree.missing === true;
-    if (!missing && changes === 0)
-      statusToast.progress("removeWorktree", `Removing ${row.name}`);
     const result = await remove.run({ target: row.worktree.path, changes });
     const changed = result._tag === "Ok" ? undefined : rejection(result);
     if (changed?._tag === "WorktreeChanged") {
-      statusToast.close("removeWorktree");
       setConfirming({ row, changes: changed.changes });
       return;
     }
@@ -153,9 +150,8 @@ export function useWorktrees(wanted: boolean) {
       });
     },
     remove: (row: WorktreeRow) => {
-      const changes = row.unstaged + row.staged;
-      if (changes > 0) setConfirming({ row, changes });
-      else void removeNow(row, 0);
+      if (row.worktree.missing) void removeNow(row, 0);
+      else setConfirming({ row, changes: row.unstaged + row.staged });
     },
     unlock: async (row: WorktreeRow) =>
       errorToast.failure(
@@ -253,7 +249,6 @@ export function worktreeActions(
             id: "remove",
             label: missing ? "Prune" : "Remove…",
             group: "delete" as const,
-            keys: ["Delete"],
             ...enabledUnless(readOnly ?? lockReason),
             run: handlers.remove,
           },
