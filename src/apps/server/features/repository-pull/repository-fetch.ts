@@ -28,6 +28,7 @@ interface FetchedRepository {
   readonly stopped: AbortController;
   setting: RepositoryFetchSetting;
   failure?: FetchFailed;
+  skippedWorktrees?: readonly string[];
   fetching?: Promise<FetchFailed | undefined> | undefined;
   timer?: NodeJS.Timeout | undefined;
 }
@@ -37,7 +38,7 @@ export type RepositoryFetch = ReturnType<typeof acquireRepositoryFetch>;
 export type AfterFetch = (
   directory: string,
   repositoryIds: readonly string[],
-) => Promise<void>;
+) => Promise<readonly string[] | undefined>;
 
 export function acquireRepositoryFetch({
   access,
@@ -62,6 +63,9 @@ export function acquireRepositoryFetch({
     fetching: repository.fetching !== undefined,
     defaultIntervalSeconds,
     setting: repository.setting,
+    ...(repository.skippedWorktrees === undefined
+      ? {}
+      : { skippedWorktrees: repository.skippedWorktrees }),
     ...(repository.failure === undefined
       ? {}
       : { failure: repository.failure }),
@@ -94,6 +98,18 @@ export function acquireRepositoryFetch({
       else schedule(repository);
     });
 
+  const settle = async (repository: FetchedRepository) => {
+    const skipped = await afterFetch(repository.path, [
+      ...repository.repositoryIds,
+    ]);
+    if (repository.stopped.signal.aborted || skipped === undefined) return;
+    if (skipped.length > 0) repository.skippedWorktrees = skipped;
+    else if (repository.skippedWorktrees !== undefined)
+      delete repository.skippedWorktrees;
+    else return;
+    publish(repository);
+  };
+
   const begin = (repository: FetchedRepository) => {
     if (repository.fetching !== undefined) return repository.fetching;
     clearTimeout(repository.timer);
@@ -123,9 +139,7 @@ export function acquireRepositoryFetch({
             publish(repository);
             schedule(repository);
             if (failure === undefined && !signal.aborted)
-              void afterFetch(repository.path, [
-                ...repository.repositoryIds,
-              ]).catch(() => undefined);
+              void settle(repository).catch(() => undefined);
             return failure;
           }),
         ),

@@ -78,15 +78,16 @@ export async function deleteSettledBranches(
   candidates: readonly SettledCandidate[],
 ) {
   let deleted = false;
+  const skippedWorktrees: string[] = [];
   for (const group of settledGroups(candidates)) {
     const groupDeleted = await coordination
       .run(directory, settlePolicy, () =>
-        deleteSettledGroup(git, access, directory, group),
+        deleteSettledGroup(git, access, directory, group, skippedWorktrees),
       )
       .catch(() => true);
     deleted ||= groupDeleted;
   }
-  return deleted;
+  return { deleted, skippedWorktrees };
 }
 
 async function deleteSettledGroup(
@@ -94,6 +95,7 @@ async function deleteSettledGroup(
   access: RepositoryAccess,
   directory: string,
   candidates: readonly SettledCandidate[],
+  skippedWorktrees: string[],
 ) {
   const refs = await readRefTargets(git, directory);
   const settled = candidates.flatMap(({ name, mergedTip }) => {
@@ -120,23 +122,23 @@ async function deleteSettledGroup(
   for (const { local } of settled) {
     if (unmerged.has(local.name) || busy.has(local.name)) continue;
     const holder = worktreeHolding(worktrees, local.name);
-    if (
-      holder !== undefined &&
-      (await readRefTargets(git, directory)).get(branchRef(local.name)) !==
+    if (holder !== undefined) {
+      if (
+        (await readRefTargets(git, directory)).get(branchRef(local.name)) !==
         local.target
-    )
-      continue;
-    const removed =
-      holder === undefined ||
-      (await removeWorktree(git, {
-        worktreePath: directory,
-        target: holder.path,
-        changes: 0,
-      }).then(
-        () => true,
-        () => false,
-      ));
-    if (!removed) continue;
+      )
+        continue;
+      try {
+        await removeWorktree(git, {
+          worktreePath: directory,
+          target: holder.path,
+          changes: "automatic",
+        });
+      } catch {
+        skippedWorktrees.push(holder.path);
+        continue;
+      }
+    }
     deleted = true;
     await deleteLocals(git, directory, [local]).catch(() => undefined);
   }

@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import {
-  BranchSettlingApi,
-  type BranchSettings as Settings,
-} from "#contracts/branch-settling/branch-settling.contract.ts";
+import { BranchSettlingApi } from "#contracts/branch-settling/branch-settling.contract.ts";
 import { fakeRequests, respond } from "#tests-support/fake-requests.ts";
-import { repositoryId } from "#tests-support/fixtures.ts";
+import { branchSettings, repositoryId } from "#tests-support/fixtures.ts";
 import { render } from "#tests-support/render.tsx";
 import { BranchSettings } from "#web/features/branch-settling/branch-settings.tsx";
 
@@ -60,7 +57,7 @@ describe("branch settings", () => {
 const target = { repositoryId, worktreePath: "/repo" };
 
 async function renderSettings() {
-  let settings: Settings = { autoSettle: true, deleteSettledAfter: 3 };
+  let settings = branchSettings();
   const saved: unknown[] = [];
   await render(
     <BranchSettings repositoryId={repositoryId} path="/repo" canConfigure />,

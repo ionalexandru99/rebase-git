@@ -1,3 +1,7 @@
+import {
+  type BranchSettings,
+  defaultDeleteSettledAfter,
+} from "#contracts/branch-settling/branch-settling.contract.ts";
 import type { CommitInspection } from "#contracts/commit-inspection/commit-inspection.contract.ts";
 import type { DesktopUpdates } from "#contracts/desktop-updates/desktop-updates.contract.ts";
 import type {
@@ -251,6 +255,16 @@ export function catalogEntry(
     color: "blue",
     lastOpenedAt: "2026-09-04T12:00:00.000Z",
     ...entry,
+  };
+}
+
+export function branchSettings(
+  settings: Partial<BranchSettings> = {},
+): BranchSettings {
+  return {
+    autoSettle: true,
+    deleteSettledAfter: defaultDeleteSettledAfter,
+    ...settings,
   };
 }
 
