@@ -66,26 +66,35 @@ describe("fast-forward pull", () => {
 
     expect(failure).toEqual({
       _tag: "PullStashKept",
-      stash: await git(f.repositoryPath, "rev-parse", "refs/stash"),
+      stash: {
+        oid: await git(f.repositoryPath, "rev-parse", "refs/stash"),
+        worktreePath: f.repositoryPath,
+      },
       busy: true,
     });
     expect(await git(f.repositoryPath, "rev-parse", "HEAD")).toBe(local);
   });
 
-  it("points at the stash Git kept the local edits in when the pull landed but Git could not put them back", async () => {
+  it("identifies the linked worktree whose edits Git left in Stashes after pulling", async () => {
     const f = await fixture(keepAutostash("autostash", true));
+    const linked = join(f.repositoryPath, "..", "linked");
+    await git(f.repositoryPath, "switch", "-c", "other");
+    await git(f.repositoryPath, "worktree", "add", linked, "main");
     const incoming = await f.publish("main", "other.txt", "remote\n");
     await git(f.repositoryPath, "fetch");
-    await writeFile(join(f.repositoryPath, "file.txt"), "local edit\n");
+    await writeFile(join(linked, "file.txt"), "local edit\n");
 
     const pulled = await f.pull("main");
 
     expect(pulled).toEqual({
       outcome: "FastForwarded",
       stashKept: false,
-      movedToStash: await git(f.repositoryPath, "rev-parse", "refs/stash"),
+      movedToStash: {
+        oid: await git(linked, "rev-parse", "refs/stash"),
+        worktreePath: linked,
+      },
     });
-    expect(await git(f.repositoryPath, "rev-parse", "HEAD")).toBe(incoming);
+    expect(await git(linked, "rev-parse", "HEAD")).toBe(incoming);
   });
 
   it("does not point at a stash someone else pushed after Git kept the local edits", async () => {

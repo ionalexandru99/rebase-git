@@ -6,6 +6,7 @@ import {
   type DivergedPull,
   type FetchFailed,
   type PullBranch,
+  type PullStash,
   RepositoryPullApi,
 } from "#contracts/repository-pull/repository-pull.contract.ts";
 import { fileName } from "#web/features/file-diff/file-row-name.tsx";
@@ -14,6 +15,7 @@ import {
   useStatusToast,
 } from "#web/features/notifications/notifications.tsx";
 import { useStashCommands } from "#web/features/stashes/stashes.ts";
+import { worktreeName } from "#web/features/worktrees/worktree-draft.ts";
 import { useEnvironmentQuery } from "#web/platform/query/environment-query.ts";
 import { useRepositoryScope } from "#web/platform/query/repository-scope.tsx";
 import {
@@ -103,9 +105,14 @@ export function usePull() {
   const { run, canRun } = command;
   const worktreePath = scope?.worktreePath;
 
-  const applyStash = (oid: string) => ({
+  const applyStash = ({ oid, worktreePath }: PullStash) => ({
     label: "Apply",
-    run: () => void stashes.restore(oid, true, true, "Your changes are back"),
+    run: () =>
+      void stashes.restore(
+        { oid, restoreIndex: true, drop: true },
+        `Your changes are back in ${worktreeName(worktreePath)}`,
+        worktreePath,
+      ),
   });
 
   const pull = async (branch: string, strategy?: PullChoice) => {
@@ -129,7 +136,7 @@ export function usePull() {
     } else if (failure?._tag === "PullStashKept")
       errorToast.show(
         "pull",
-        `${failure.busy ? "Another Git operation is running.\n" : ""}${inStashes}`,
+        `${failure.busy ? "Another Git operation is running.\n" : ""}${inStashes(failure.stash)}`,
         applyStash(failure.stash),
       );
     else if (result._tag !== "Ok")
@@ -142,7 +149,7 @@ export function usePull() {
       statusToast.warning(
         "pull",
         pulledTitles[result.value.outcome],
-        inStashes,
+        inStashes(result.value.movedToStash),
         applyStash(result.value.movedToStash),
       );
     else if (result.value.stashKept)
@@ -176,7 +183,9 @@ const integrationSteps: Record<DivergedPull, string> = {
   merge: "Merging",
 };
 
-const inStashes = "Your changes are in Stashes.";
+function inStashes(stash: PullStash) {
+  return `Your changes from ${worktreeName(stash.worktreePath)} are in Stashes.`;
+}
 
 const pulledTitles = {
   UpToDate: "Already up to date",
