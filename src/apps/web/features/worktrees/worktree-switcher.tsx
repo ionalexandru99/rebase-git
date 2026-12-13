@@ -95,21 +95,32 @@ function RemoveConfirmation({
 }: {
   readonly confirmation: Worktrees["confirmation"];
 }) {
-  const { row, changes, busy, confirm, cancel } = confirmation;
+  const { row, review, changed, busy, confirm, cancel } = confirmation;
   if (row === undefined) return null;
   return (
     <ConfirmNotice
-      key={changes}
+      key={review?.fingerprint}
       notice="removeWorktree"
       action="Remove"
+      disabled={review === undefined}
       busy={busy ? "Removing" : undefined}
       onCancel={cancel}
       onConfirm={confirm}
       title={`Remove ${row.worktree.path}?`}
     >
-      {changes === 0
-        ? "This deletes the folder, including any ignored files."
-        : "This deletes the folder, including uncommitted changes and ignored files."}
+      {changed && "The worktree changed. "}
+      {review === undefined
+        ? "Checking for changes…"
+        : review.count === 0
+          ? "This deletes the folder, including any ignored files."
+          : "This deletes the folder, including uncommitted changes and ignored files."}
+      {review !== undefined && review.count > 0 && (
+        <p className="mt-1 wrap-anywhere">
+          {review.paths.join(", ")}
+          {review.count > review.paths.length &&
+            ` and ${review.count - review.paths.length} more`}
+        </p>
+      )}
     </ConfirmNotice>
   );
 }

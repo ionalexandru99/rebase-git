@@ -59,7 +59,7 @@ export type WorktreeTarget = z.infer<typeof WorktreeTarget>;
 
 export const RemoveWorktree = z.object({
   ...WorktreeTarget.shape,
-  changes: z.int().nonnegative(),
+  confirmation: z.union([z.literal("prune"), z.hash("sha256")]).optional(),
 });
 export type RemoveWorktree = z.infer<typeof RemoveWorktree>;
 
@@ -84,7 +84,9 @@ export type WorktreeRejected = z.infer<typeof WorktreeRejected>;
 
 export const WorktreeChanged = z.object({
   _tag: z.literal("WorktreeChanged"),
-  changes: z.int().nonnegative(),
+  paths: z.array(RepositoryPath).max(3).readonly(),
+  count: z.int().nonnegative(),
+  fingerprint: z.hash("sha256"),
 });
 export type WorktreeChanged = z.infer<typeof WorktreeChanged>;
 

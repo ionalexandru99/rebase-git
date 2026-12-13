@@ -1,7 +1,16 @@
-import { access, mkdtemp, realpath, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { WorktreeChanged } from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
 import { createLocalGitCommandRunner } from "#server/adapters/local-git/git-commands.ts";
 import {
   createWorktree,
@@ -88,14 +97,18 @@ describe("repository worktrees", () => {
         { path: topic, unstaged: 1, staged: 1 },
       ],
     });
+    const review = WorktreeChanged.parse(
+      await fail(removeWorktree(runner, target)),
+    );
+    expect(review.paths).toEqual(["plan.md", "notes.md"]);
     await expect(
-      fail(removeWorktree(runner, { ...target, changes: 0 })),
-    ).resolves.toEqual({ _tag: "WorktreeChanged", changes: 2 });
-    await expect(
-      fail(removeWorktree(runner, { ...target, target: main, changes: 0 })),
+      fail(removeWorktree(runner, { ...target, target: main })),
     ).resolves.toEqual({ _tag: "WorktreeRejected", reason: "Main" });
 
-    await removeWorktree(runner, { ...target, changes: 2 });
+    await removeWorktree(runner, {
+      ...target,
+      confirmation: review.fingerprint,
+    });
 
     await expect(access(topic)).rejects.toThrow();
     expect(await git(main, "branch", "--list", "topic")).toBe("topic");
@@ -103,8 +116,34 @@ describe("repository worktrees", () => {
     await git(main, "worktree", "add", "--detach", spike);
     await git(spike, "commit", "--allow-empty", "-m", "on no branch");
     await expect(
-      fail(removeWorktree(runner, { ...target, target: spike, changes: 0 })),
+      fail(removeWorktree(runner, { ...target, target: spike })),
     ).resolves.toEqual({ _tag: "WorktreeRejected", reason: "Unsaved" });
+  });
+
+  it("requires a fresh decision when a single untracked file moves or its contents change", async () => {
+    const { root, main } = await fixture();
+    const target = join(root, "topic");
+    await git(main, "worktree", "add", "-b", "topic", target);
+    const remove = (confirmation?: string) =>
+      removeWorktree(runner, { worktreePath: main, target, confirmation });
+    await mkdir(join(target, "drafts"));
+    const first = join(target, "drafts", "first.txt");
+    const second = join(target, "drafts", "second.txt");
+    await writeFile(first, "draft");
+    const review = WorktreeChanged.parse(await fail(remove()));
+    expect(review.paths).toEqual(["drafts/first.txt"]);
+
+    await rename(first, second);
+    const moved = WorktreeChanged.parse(await fail(remove(review.fingerprint)));
+    expect(moved.paths).toEqual(["drafts/second.txt"]);
+
+    await writeFile(second, "final");
+    const edited = WorktreeChanged.parse(await fail(remove(moved.fingerprint)));
+    expect(edited.fingerprint).not.toBe(moved.fingerprint);
+    expect(await readFile(second, "utf8")).toBe("final");
+
+    await remove(edited.fingerprint);
+    await expect(access(target)).rejects.toThrow();
   });
 
   it("keeps a locked worktree on an unplugged drive, prunes it once unlocked, and keeps the folder setting in Git", async () => {
@@ -120,13 +159,13 @@ describe("repository worktrees", () => {
       worktrees: [{ path: main, unstaged: 0, staged: 0 }],
     });
     await expect(
-      fail(removeWorktree(runner, { ...target, changes: 0 })),
+      fail(removeWorktree(runner, { ...target, confirmation: "prune" })),
     ).resolves.toEqual({ _tag: "WorktreeRejected", reason: "Locked" });
     await unlockWorktree(runner, target);
     expect((await readWorktrees(runner, main))[1]).toMatchObject({
       missing: true,
     });
-    await removeWorktree(runner, { ...target, changes: 0 });
+    await removeWorktree(runner, { ...target, confirmation: "prune" });
 
     expect(await readWorktrees(runner, main)).toHaveLength(1);
     expect(await readWorktreeFolder(runner, main)).toMatchObject({

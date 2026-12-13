@@ -132,7 +132,7 @@ async function deleteSettledGroup(
         await removeWorktree(git, {
           worktreePath: directory,
           target: holder.path,
-          changes: "automatic",
+          confirmation: "automatic",
         });
       } catch {
         skippedWorktrees.push(holder.path);
