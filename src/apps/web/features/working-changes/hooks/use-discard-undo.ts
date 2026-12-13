@@ -32,7 +32,7 @@ export function useDiscardUndo(
     ) {
       if (await restore(next.discarded)) restoring.current.shift();
       else {
-        keep([...latest.current, ...restoring.current.slice(1).toReversed()]);
+        keep([...latest.current, ...restoring.current.toReversed()]);
         restoring.current = [];
       }
     }

@@ -138,8 +138,9 @@ async function fixture(
             : null,
       };
     }),
-    respond(RepositoryChangesApi.undoDiscard, (command) => {
+    respond(RepositoryChangesApi.undoDiscard, async (command) => {
       undos.push(command);
+      await writesHeld;
       return { changes: snapshot, diff: null };
     }),
     respond(RepositoryChangesApi.ignore, (command) => {
@@ -215,9 +216,10 @@ async function fixture(
     holdWrites: () => {
       const held = Promise.withResolvers<void>();
       writesHeld = held.promise;
-      return () => {
+      return (failure?: RepositoryRejected) => {
         writesHeld = undefined;
-        held.resolve();
+        if (failure) held.reject(rejected(failure));
+        else held.resolve();
       };
     },
     repositoryId,
@@ -660,6 +662,36 @@ describe("working changes", () => {
       .poll(() => f.undos.map(({ discarded }) => discarded))
       .toEqual([discardedChanges("2"), discardedChanges("1")]);
     await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+  });
+  it("retries a failed discard undo before the queued undo", async () => {
+    const f = await fixture();
+    const discard = page.getByRole("button", {
+      name: `Discard unstaged ${path}`,
+      exact: true,
+    });
+    await discard.click();
+    await discard.click();
+    const undo = page.getByRole("button", { name: /to undo$/ });
+    const release = f.holdWrites();
+    await undo.click();
+    await expect.poll(() => f.undos.length).toBe(1);
+    await undo.click();
+    await expect.element(undo).not.toBeInTheDocument();
+    release(repositoryRejected("Busy", "The Git index is locked."));
+    await expect
+      .element(page.getByText("Another Git operation is running."))
+      .toBeVisible();
+
+    await undo.click();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect
+      .poll(() => f.undos.map(({ discarded }) => discarded))
+      .toEqual([
+        discardedChanges("2"),
+        discardedChanges("2"),
+        discardedChanges("1"),
+      ]);
+    await expect.element(undo).not.toBeInTheDocument();
   });
   it("keeps discard undo through staging, unstaging and committing another file", async () => {
     const f = await fixture(["report.ts"]);
