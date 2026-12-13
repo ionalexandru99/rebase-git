@@ -19,6 +19,7 @@ test("rebases onto main from the branch menu, resolves each conflict block in th
   const server = startEnvironmentServer(testHome);
 
   try {
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(await server.waitForPairingUrl());
     const projects = page.getByRole("navigation", { name: "Projects" });
     await expect(projects.getByRole("status")).toHaveText("Available");

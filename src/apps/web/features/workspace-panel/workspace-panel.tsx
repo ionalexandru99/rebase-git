@@ -27,7 +27,7 @@ import {
 } from "#web/features/workspace-panel/workspace-panel-state.ts";
 
 function Group({ children }: { readonly children: ReactNode }) {
-  const { dispatch, panelId, state } = useWorkspacePanel();
+  const { dispatch, panelId, state, setLayout } = useWorkspacePanel();
   const groupRef = useGroupRef();
   const elementRef = useRef<HTMLDivElement>(null);
   const applied = useRef<Layout>({});
@@ -42,9 +42,21 @@ function Group({ children }: { readonly children: ReactNode }) {
         const width = panelsWidth(element);
         const group = groupRef.current;
         if (width === 0 || !group) return;
+        const rem = rootFontSize();
+        const available =
+          element.clientWidth / rem -
+          widthLimits.sidebar.min -
+          widthLimits.graph.min;
+        setLayout(
+          available < widthLimits.panel.min
+            ? "single"
+            : available < widthLimits.panel.initial
+              ? "compact"
+              : "wide",
+        );
         const fit = fitWorkspace({
           width,
-          rem: rootFontSize(),
+          rem,
           widths: state.widths,
           open: state.open,
           expanded,
@@ -65,7 +77,7 @@ function Group({ children }: { readonly children: ReactNode }) {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [expanded, groupRef, panelId, state.open, state.widths]);
+  }, [expanded, groupRef, panelId, setLayout, state.open, state.widths]);
   return (
     <ResizablePanelGroup
       className="h-full min-h-0"
@@ -146,7 +158,7 @@ function Controls({
   const { open, expanded } = panel.state;
   return (
     <div className="fixed top-0 right-0 z-30 flex h-12 items-center gap-0.5 pr-2">
-      {open ? (
+      {open && !panel.single ? (
         <Button
           size="icon-sm"
           variant="ghost"

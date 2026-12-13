@@ -188,8 +188,9 @@ test("restores open projects and the linked worktree's Diffs draft after reload"
     await expect(
       projects.getByRole("button", { name: "Open worker" }),
     ).toBeVisible();
-    await expect(linked).toBeVisible();
     await expect(subject).toHaveValue("Keep this draft");
+    await page.getByRole("button", { name: "Restore side panel" }).click();
+    await expect(linked).toBeVisible();
   } finally {
     server.child.kill("SIGTERM");
     await removeTemporaryDirectory(home);
@@ -228,10 +229,11 @@ test("finds a linked rebase after reload and opens its conflicts from another pr
       .getByRole("button", { name: /refunds.*Rebase.*1 conflict/ })
       .click();
     await expect(
-      page.getByRole("button", { name: "Worktree refunds" }),
-    ).toBeVisible();
-    await expect(
       page.getByRole("button", { name: "Conflict file.txt" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Restore side panel" }).click();
+    await expect(
+      page.getByRole("button", { name: "Worktree refunds" }),
     ).toBeVisible();
     await git(linked, "rebase", "--abort");
     await expect(recovery).toHaveCount(0);

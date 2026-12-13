@@ -531,9 +531,9 @@ export function BranchesSidebar({
   return (
     <nav
       aria-label="Branches"
-      className="flex h-full min-h-0 flex-col overflow-hidden border-sidebar-border/50 border-r bg-sidebar text-sidebar-foreground"
+      className="@container flex h-full min-h-0 flex-col overflow-hidden border-sidebar-border/50 border-r bg-sidebar text-sidebar-foreground"
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 px-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-3 py-2 @min-[19rem]:h-12 @min-[19rem]:flex-nowrap">
         <h2 className="sr-only">Branches</h2>
         <BranchesSidebarFilter
           onKeyDown={handleFilterKeyDown}
