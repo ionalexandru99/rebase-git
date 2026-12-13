@@ -328,7 +328,11 @@ export function checkoutFailure(
   ) {
     return { _tag: "RefMissing", name: targetName };
   }
-  if (/would be overwritten by checkout/i.test(error.detail)) {
+  if (
+    /would be overwritten by checkout|would lose untracked files in them/i.test(
+      error.detail,
+    )
+  ) {
     return {
       _tag: "CheckoutRejected",
       reason: "LocalChanges",
