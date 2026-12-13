@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import type { CommandProgressUpdate } from "#contracts/command-progress/command-progress.contract.ts";
+import { repositoryRejected } from "#contracts/git/git-failures.contract.ts";
 import {
   type BranchPulled,
   type PullFailure,
@@ -263,8 +264,8 @@ describe("repository pull", () => {
       .toBeVisible();
   });
 
-  it("says the local changes are in Stashes when the pull failed after stashing them and pops them back", async () => {
-    const stash = "a".repeat(40);
+  it("restores a failed pull's stash in its original worktree", async () => {
+    const stash = { oid: commitId, worktreePath: "/linked" };
     const f = await fixture({
       failure: { _tag: "PullStashKept", stash, busy: true },
     });
@@ -273,42 +274,52 @@ describe("repository pull", () => {
     await expect
       .element(
         page.getByText(
-          "Another Git operation is running. Your changes are in Stashes.",
+          "Another Git operation is running. Your changes from linked are in Stashes.",
         ),
       )
       .toBeVisible();
 
+    await f.switchWorktree("/elsewhere");
     await page.getByRole("button", { name: "Apply" }).click();
 
     await expect
       .poll(() => f.applied)
       .toHaveBeenCalledWith({
         repositoryId,
-        worktreePath: "/repo",
-        oid: stash,
+        ...stash,
         restoreIndex: true,
         drop: true,
       });
-    await expect.element(page.getByText("Your changes are back")).toBeVisible();
+    await expect
+      .element(page.getByText("Your changes are back in linked"))
+      .toBeVisible();
   });
 
-  it("says the local changes are in Stashes when the pull landed without them", async () => {
-    await fixture({
+  it("explains that the stash was kept if the worktree disappears after pulling", async () => {
+    const f = await fixture({
       pulled: {
         outcome: "FastForwarded",
         stashKept: false,
-        movedToStash: "a".repeat(40),
+        movedToStash: { oid: commitId, worktreePath: "/linked" },
       },
     });
-    await page.getByRole("button", { name: "Pull" }).click();
+    await f.pull();
     await expect
       .element(page.getByText("Pulled", { exact: true }))
       .toBeVisible();
     await expect
-      .element(page.getByText("Your changes are in Stashes."))
+      .element(page.getByText("Your changes from linked are in Stashes."))
       .toBeVisible();
+    f.applied.mockImplementationOnce(() => {
+      throw rejected(repositoryRejected("Missing", "Worktree removed"));
+    });
+    await page.getByRole("button", { name: "Apply" }).click();
     await expect
-      .element(page.getByRole("button", { name: "Apply" }))
+      .element(
+        page.getByText(
+          "The linked worktree is no longer available. The stash was kept.",
+        ),
+      )
       .toBeVisible();
   });
 
@@ -403,17 +414,20 @@ async function fixture({
       return { conflicts: 0 };
     }),
   );
-  await render(
-    <RepositoryScopeProvider scope={repositoryScope({ repositoryId })}>
+  const tree = (worktreePath: string) => (
+    <RepositoryScopeProvider
+      scope={repositoryScope({ repositoryId, worktreePath })}
+    >
       <RemoteSync>{(actions) => actions}</RemoteSync>
       <OperationProbe />
-    </RepositoryScopeProvider>,
-    { environment: { requests } },
+    </RepositoryScopeProvider>
   );
+  const view = await render(tree("/repo"), { environment: { requests } });
   return {
     fetch,
     requested,
     applied,
+    switchWorktree: (worktreePath: string) => view.rerender(tree(worktreePath)),
     pull: () => page.getByRole("button", { name: "Pull" }).click(),
   };
 }

@@ -25,11 +25,14 @@ export const PullBranch = z.object({
 });
 export type PullBranch = z.infer<typeof PullBranch>;
 
+const PullStash = z.object({ oid: ObjectId, worktreePath: RepositoryPath });
+export type PullStash = z.infer<typeof PullStash>;
+
 export const BranchPulled = z.union([
   z.object({
     outcome: z.enum(["UpToDate", "FastForwarded", "Rebased", "Merged"]),
     stashKept: z.boolean(),
-    movedToStash: ObjectId.exactOptional(),
+    movedToStash: PullStash.exactOptional(),
   }),
   z.object({
     outcome: z.literal("Stopped"),
@@ -58,7 +61,7 @@ export const PullFailure = z.discriminatedUnion("_tag", [
   z.object({ _tag: z.literal("PullBlocked"), detail: z.string().max(2_048) }),
   z.object({
     _tag: z.literal("PullStashKept"),
-    stash: ObjectId,
+    stash: PullStash,
     busy: z.boolean(),
   }),
 ]);

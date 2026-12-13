@@ -147,7 +147,7 @@ export function useCommand<Route extends EnvironmentRoute>(
     }),
   });
   const { mutateAsync, reset } = mutation;
-  const run = (input: CommandInput<Route>) => {
+  const run = (input: CommandInput<Route>, worktreePath?: string) => {
     if (scoped && target === undefined)
       throw new Error(`${route._tag} needs a repository target.`);
     return mutateAsync(
@@ -156,7 +156,7 @@ export function useCommand<Route extends EnvironmentRoute>(
         : {
             ...(input as object),
             repositoryId: target.repositoryId,
-            worktreePath: target.worktreePath,
+            worktreePath: worktreePath ?? target.worktreePath,
           }) as RouteInput<Route>,
     );
   };

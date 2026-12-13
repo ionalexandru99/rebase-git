@@ -316,8 +316,10 @@ async function keptAutostash(
     ["log", "--walk-reflogs", "-1", "--format=%H%x00%gs", "refs/stash"],
     { ...pullCommand, exitCodes: [0, 128] },
   );
-  const [stash, subject] = output.trim().split("\0");
-  return stash && subject === "autostash" ? stash : undefined;
+  const [oid, subject] = output.trim().split("\0");
+  return oid && subject === "autostash"
+    ? { oid, worktreePath: directory }
+    : undefined;
 }
 
 function mergeFailure(error: GitFailed): PullFailure | RepositoryRejected {

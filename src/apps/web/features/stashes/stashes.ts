@@ -13,11 +13,18 @@ import {
   useStatusToast,
 } from "#web/features/notifications/notifications.tsx";
 import { useActiveHead } from "#web/features/refs/repository-refs.ts";
+import { worktreeName } from "#web/features/worktrees/worktree-draft.ts";
 import { listenerBus, useListener } from "#web/lib/listener-bus.ts";
 import { useEnvironmentQuery } from "#web/platform/query/environment-query.ts";
 import { useRepositoryScope } from "#web/platform/query/repository-scope.tsx";
-import type { FailureMessages } from "#web/platform/query/request-failure.ts";
-import { useCommand } from "#web/platform/query/use-command.ts";
+import {
+  describeFailure,
+  type FailureMessages,
+} from "#web/platform/query/request-failure.ts";
+import {
+  type CommandInput,
+  useCommand,
+} from "#web/platform/query/use-command.ts";
 
 export interface StashSelection {
   readonly revision: string;
@@ -130,18 +137,26 @@ export function useStashCommands() {
   const writable = useRepositoryScope()?.writable ?? false;
 
   const restore = async (
-    oid: string,
-    restoreIndex: boolean,
-    remove: boolean,
+    input: CommandInput<typeof RepositoryStashesApi.apply>,
     restored: string,
+    worktreePath?: string,
   ) => {
-    const result = await apply.run({
-      oid,
-      restoreIndex,
-      drop: remove,
-    });
+    const result = await apply.run(input, worktreePath);
+    const name =
+      worktreePath === undefined ? undefined : worktreeName(worktreePath);
     if (result._tag !== "Ok") {
-      errorToast.failure("applyStash", result, stashFailureMessages);
+      if (
+        name !== undefined &&
+        result._tag === "Rejected" &&
+        result.failure._tag !== "StashMissing"
+      ) {
+        const reason =
+          result.failure._tag === "RepositoryRejected" &&
+          result.failure.reason === "Missing"
+            ? `The ${name} worktree is no longer available.`
+            : `${name} — ${describeFailure(result, stashFailureMessages)}`;
+        errorToast.show("applyStash", `${reason}\nThe stash was kept.`);
+      } else errorToast.failure("applyStash", result, stashFailureMessages);
       return;
     }
     if (result.value.conflicts === 0)
@@ -149,8 +164,10 @@ export function useStashCommands() {
     else
       statusToast.warning(
         "applyStash",
-        "Applied with conflicts",
-        remove ? "The stash was kept." : undefined,
+        name === undefined
+          ? "Applied with conflicts"
+          : `Applied with conflicts in ${name}`,
+        input.drop ? "The stash was kept." : undefined,
       );
   };
 
@@ -192,9 +209,7 @@ export function useStashCommands() {
     const restoreAction = (id: "apply" | "pop", label: string): Action => {
       const run = (restoreIndex: boolean) => () =>
         void restore(
-          stash.oid,
-          restoreIndex,
-          id === "pop",
+          { oid: stash.oid, restoreIndex, drop: id === "pop" },
           `${id === "pop" ? "Popped" : "Applied"} ${stash.name}`,
         );
       return stash.staged
