@@ -8,13 +8,10 @@ import {
   it,
   vi,
 } from "vite-plus/test";
-import {
-  createEnvironmentAuthorization,
-  type EnvironmentAuthorization,
-} from "#server/features/environment-authorization/environment-authorization.ts";
+import { createEnvironmentAuthorization } from "#server/features/environment-authorization/environment-authorization.ts";
 import type { EnvironmentContext } from "#server/persistence/environment-context.ts";
 import { authorizationMetadataTable } from "#server/persistence/environment-state.schema.ts";
-import { openTestEnvironment } from "#tests-support/server.ts";
+import { openTestEnvironment, pairDevice } from "#tests-support/server.ts";
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -120,16 +117,14 @@ describe("Environment authorization", () => {
 
   it("replaces earlier desktop grants without revoking the browser", async () => {
     const { authorization, context } = await openTestEnvironment();
-    const browser = await pairDevice(authorization, "Browser");
-    const earlierDesktop = await pairDevice(authorization, "Desktop");
-    const pairing = authorization.createPairing({
-      client: "desktop",
-    });
+    const browser = await pairDevice(authorization, "Browser", "browser");
+    const earlierDesktop = await pairDevice(
+      authorization,
+      "Desktop",
+      "desktop",
+    );
 
-    const desktop = await authorization.exchangePairing({
-      label: "Desktop",
-      pairingMaterial: pairing.material,
-    });
+    const desktop = await pairDevice(authorization, "Desktop", "desktop");
 
     const grants = await context.read(
       "Could not read device grants",
@@ -170,17 +165,6 @@ describe("Environment authorization", () => {
 
 function advanceClock(milliseconds: number) {
   vi.setSystemTime(Date.now() + milliseconds);
-}
-
-async function pairDevice(
-  authorization: EnvironmentAuthorization,
-  label: string,
-) {
-  const pairing = authorization.createPairing();
-  return authorization.exchangePairing({
-    label,
-    pairingMaterial: pairing.material,
-  });
 }
 
 async function expectFailure(result: Promise<unknown>, tag: string) {
