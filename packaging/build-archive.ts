@@ -10,7 +10,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { createMessage, readKey, readSignature, verify } from "openpgp";
 import { releaseArchiveName, tarCommand } from "#server/cli/self-update.ts";
@@ -55,10 +55,8 @@ await rm(archive, { force: true });
 const entries = await readdir(stage);
 await execute(
   tarCommand(),
-  windows
-    ? ["-a", "-cf", archive, "-C", stage, ...entries]
-    : ["-czf", archive, "-C", stage, ...entries],
-  { env: { ...process.env, COPYFILE_DISABLE: "1" } },
+  [windows ? "-acf" : "-czf", relative(stage, archive), ...entries],
+  { cwd: stage, env: { ...process.env, COPYFILE_DISABLE: "1" } },
 );
 await rm(stage, { force: true, recursive: true });
 console.log(archive);
@@ -90,14 +88,11 @@ async function installNode() {
   await rm(downloads, { force: true, recursive: true });
   await mkdir(downloads, { recursive: true });
   await writeFile(join(downloads, file), download);
-  await execute(tarCommand(), [
-    "-xf",
-    join(downloads, file),
-    "-C",
-    downloads,
-    `${name}/${binary}`,
-    `${name}/LICENSE`,
-  ]);
+  await execute(
+    tarCommand(),
+    ["-xf", file, `${name}/${binary}`, `${name}/LICENSE`],
+    { cwd: downloads },
+  );
   await cp(
     join(downloads, name, binary),
     join(stage, windows ? "node.exe" : "node"),
