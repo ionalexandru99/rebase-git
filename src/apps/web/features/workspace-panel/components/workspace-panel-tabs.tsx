@@ -27,15 +27,17 @@ import { PanelSessionTarget } from "#web/features/workspace-panel/workspace-pane
 import { tabKind } from "#web/features/workspace-panel/workspace-panel-state.ts";
 import { cn } from "#web/lib/utils.ts";
 
+export interface WorkspacePanelTabsProps {
+  readonly contents?: Partial<Record<WorkspacePanelKind, ReactNode>>;
+  readonly uncommitted?: boolean;
+  readonly lockedTab?: WorkspacePanelTab | undefined;
+}
+
 export function WorkspacePanelTabs({
   contents,
   uncommitted,
-}: {
-  readonly contents?:
-    | Partial<Record<WorkspacePanelKind, ReactNode>>
-    | undefined;
-  readonly uncommitted?: boolean | undefined;
-}) {
+  lockedTab,
+}: WorkspacePanelTabsProps) {
   const panel = useWorkspacePanel();
   const { active, tabs } = panel.state;
   const { tabListRef, settleFocus } = panel;
@@ -82,6 +84,7 @@ export function WorkspacePanelTabs({
                       <PanelTab
                         key={tab}
                         tab={tab}
+                        locked={tab === lockedTab}
                         label={labels.get(tab) ?? tab}
                       />
                     ))}
@@ -133,9 +136,11 @@ export function WorkspacePanelTabs({
 function PanelTab({
   tab,
   label,
+  locked,
 }: {
   readonly tab: WorkspacePanelTab;
   readonly label: string;
+  readonly locked: boolean;
 }) {
   const panel = useWorkspacePanel();
   const feature = workspacePanelDefinitions[tabKind(tab)];
@@ -152,6 +157,7 @@ function PanelTab({
     >
       <Button
         aria-label={`Close ${label} tab`}
+        disabled={locked}
         size="icon-xs"
         variant="ghost"
         className="size-4 text-inherit hover:bg-muted sm:size-4"
@@ -171,7 +177,7 @@ function PanelTab({
         aria-label={label}
         className="h-full min-w-0 rounded-control pr-2 text-inherit focus-visible:ring-0"
         onKeyDown={(event) => {
-          if (event.key === "Delete") {
+          if (event.key === "Delete" && !locked) {
             event.preventDefault();
             panel.dispatch({ type: "close", tab });
           }

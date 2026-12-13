@@ -53,6 +53,9 @@ export function useOperationStart(busy: string) {
     run: command.run,
     canRun: command.canRun,
     running: command.running,
+    pending: command.latest?.pending
+      ? command.latest.input?.operation
+      : undefined,
     blocked:
       operation !== undefined && operation.kind !== "idle"
         ? `${operationKindLabel(operation.kind)} in progress`

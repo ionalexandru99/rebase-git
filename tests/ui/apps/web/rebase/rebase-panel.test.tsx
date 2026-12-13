@@ -81,6 +81,39 @@ describe("interactive rebase tab", () => {
     expect(f.closed).toHaveBeenCalled();
   });
 
+  it("keeps the submitted plan and messages read-only until Git responds", async () => {
+    const f = await fixture();
+    const finished = Promise.withResolvers<void>();
+    f.started.mockReturnValue(finished.promise);
+    const row = f.screen.getByRole("option", { name: /Add engine/ });
+    await row.click();
+    await userEvent.keyboard("r");
+    const subject = f.screen.getByLabelText("Message subject");
+    const body = f.screen.getByLabelText("Message body");
+    await subject.fill("Submitted");
+    await body.fill("Details");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    try {
+      await expect.element(f.screen.getByText("Rebasing…")).toBeVisible();
+      await expect.element(subject).toHaveAttribute("readonly");
+      await expect.element(body).toHaveAttribute("readonly");
+      await expect
+        .element(f.screen.getByRole("button", { name: "Cancel" }))
+        .not.toBeInTheDocument();
+      const submitted = f.screen.getByRole("option", { name: /Submitted/ });
+      await submitted.click();
+      await userEvent.keyboard("d{Escape}{Control>}{Enter}{/Control}");
+      await expect.element(submitted).toMatchTextContent(/^reword/);
+      await expect.element(subject).toHaveValue("Submitted");
+      await expect.element(body).toHaveValue("Details");
+      expect(f.started).toHaveBeenCalledOnce();
+      expect(f.closed).not.toHaveBeenCalled();
+    } finally {
+      finished.resolve();
+    }
+    await expect.poll(() => f.closed).toHaveBeenCalledOnce();
+  });
+
   it("reveals the active commit before keyboard shortcuts act on it", async () => {
     const f = await fixture(repositoryOperation(), 32);
     const plan = f.screen.getByRole("listbox", { name: "Plan" });
@@ -188,7 +221,7 @@ describe("interactive rebase tab", () => {
 
 async function fixture(operation = repositoryOperation(), extraCommits = 0) {
   const head = historyOid(5 + extraCommits);
-  const started = vi.fn<(command: StartOperation) => void>();
+  const started = vi.fn<(command: StartOperation) => void | Promise<void>>();
   const closed = vi.fn();
   const history = fakeRepositoryHistory({
     commits: [
@@ -234,7 +267,7 @@ async function fixture(operation = repositoryOperation(), extraCommits = 0) {
       commitInspection({ oid, message: messages[oid] ?? "Commit" }),
     ),
     respond(RepositoryOperationsApi.start, async (command) => {
-      started(command);
+      await started(command);
       return {
         outcome: "Rebased" as const,
         operation: repositoryOperation(),
