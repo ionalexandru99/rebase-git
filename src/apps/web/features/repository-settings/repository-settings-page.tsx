@@ -38,11 +38,13 @@ export function RepositorySettingsPage({
   repositoryId,
   history,
   reveal,
+  onClose,
   onRemoved,
 }: {
   readonly repositoryId: string;
   readonly history: RepositoryHistory | undefined;
   readonly reveal: ((path: string) => Promise<void>) | undefined;
+  readonly onClose: () => void;
   readonly onRemoved: () => void;
 }) {
   const repository = useCatalogRepository(repositoryId);
@@ -53,11 +55,13 @@ export function RepositorySettingsPage({
   const errorToast = useErrorToast();
   const logicalRepositoryId = repository?.logicalRepositoryId ?? repositoryId;
   const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<Element | null>(null);
   const identity =
     environmentId === undefined
       ? undefined
       : { environmentId, repositoryId: logicalRepositoryId };
   useEffect(() => {
+    opener.current ??= document.activeElement;
     heading.current?.focus();
   }, []);
   if (repository === undefined) return null;
@@ -66,6 +70,19 @@ export function RepositorySettingsPage({
     <main
       aria-label="Repository settings"
       className="h-full overflow-y-auto bg-repository"
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          !(event.target instanceof HTMLElement) ||
+          !event.currentTarget.contains(event.target) ||
+          event.target instanceof HTMLInputElement
+        )
+          return;
+        event.preventDefault();
+        onClose();
+        if (opener.current instanceof HTMLElement) opener.current.focus();
+      }}
     >
       <header className="flex h-12 items-center border-b border-border/60 px-6 text-meta">
         <span>

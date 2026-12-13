@@ -319,6 +319,17 @@ describe("application shell", () => {
     await expect.element(commit).toBeVisible();
     await commit.click();
     await expect.element(commit).toHaveAttribute("aria-selected", "true");
+    const settings = page.getByRole("button", {
+      name: "Repository settings for rebase-test",
+    });
+    await settings.click();
+    await expect
+      .element(page.getByRole("heading", { name: "Repository settings" }))
+      .toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(settings).toHaveFocus();
+    await expect.element(commit).toBeVisible();
+    await expect.element(commit).toHaveAttribute("aria-selected", "true");
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();

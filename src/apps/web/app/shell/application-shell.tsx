@@ -106,6 +106,8 @@ function Shell({
   const repositorySettingsId = useCatalogRepository(
     navigation.repositorySettingsId,
   )?.id;
+  const showRepositorySettings = (repositoryId: string | undefined) =>
+    navigate({ type: "show-repository-settings", repositoryId });
   const openGitSettings = () =>
     navigate({ type: "show-settings", section: "source-control" });
   const openNotifiedRepository = (repositoryId: string) => {
@@ -150,12 +152,7 @@ function Shell({
                 openSettings={() =>
                   navigate({ type: "show-settings", section: "general" })
                 }
-                openRepositorySettings={({ id }) =>
-                  navigate({
-                    type: "show-repository-settings",
-                    repositoryId: id,
-                  })
-                }
+                openRepositorySettings={({ id }) => showRepositorySettings(id)}
                 selectRepository={openRepository}
               />
             )}
@@ -163,6 +160,7 @@ function Shell({
               repositorySettingsId === undefined ? undefined : (
                 <RepositorySettingsView
                   repositoryId={repositorySettingsId}
+                  onClose={() => showRepositorySettings(undefined)}
                   reveal={
                     repositoryFilesystem === undefined
                       ? undefined
@@ -198,9 +196,7 @@ function Shell({
                 key={navigation.openProjectRequest}
                 onOpenRepository={openRepository}
                 onRepositoryRemembered={showRepository}
-                onOpenSettings={(repositoryId) =>
-                  navigate({ type: "show-repository-settings", repositoryId })
-                }
+                onOpenSettings={showRepositorySettings}
               />
             ) : (
               <RepositoryWorkspace />
@@ -268,10 +264,12 @@ function useRepositoryOpening(navigate: Navigate) {
 function RepositorySettingsView({
   repositoryId,
   reveal,
+  onClose,
   onRemoved,
 }: {
   readonly repositoryId: string;
   readonly reveal: ((path: string) => Promise<void>) | undefined;
+  readonly onClose: () => void;
   readonly onRemoved: () => void;
 }) {
   const { environmentId } = useEnvironment();
@@ -291,6 +289,7 @@ function RepositorySettingsView({
       repositoryId={repositoryId}
       history={history}
       reveal={reveal}
+      onClose={onClose}
       onRemoved={onRemoved}
     />
   );
