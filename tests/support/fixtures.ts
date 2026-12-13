@@ -35,7 +35,10 @@ import type {
   RepositoryWorktree,
 } from "#contracts/repository-refs/repository-refs.contract.ts";
 import type { RepositoryStash } from "#contracts/repository-stashes/repository-stashes.contract.ts";
-import type { WorktreeChanges } from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
+import type {
+  WorktreeChanged,
+  WorktreeChanges,
+} from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
 import type {
   GitHostKind,
   GitHostStatus,
@@ -77,6 +80,13 @@ export function worktreeChanges(
   { unstaged = 0, staged = 0 } = {},
 ): WorktreeChanges {
   return { path, unstaged, staged };
+}
+
+export function worktreeReview(
+  paths: string[],
+  fingerprint = "a".repeat(64),
+): WorktreeChanged {
+  return { _tag: "WorktreeChanged", paths, count: paths.length, fingerprint };
 }
 
 export function mainAndTopicWorktrees(): RepositoryWorktree[] {

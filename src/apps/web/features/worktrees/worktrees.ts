@@ -8,6 +8,7 @@ import type {
 import {
   type RepositoryWorktreeStatus,
   RepositoryWorktreesApi,
+  type WorktreeChanged,
   type WorktreeRejected,
   type WorktreeStart,
 } from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
@@ -111,14 +112,23 @@ export function useWorktrees(wanted: boolean) {
   const statusToast = useStatusToast();
   const [confirming, setConfirming] = useState<{
     readonly row: WorktreeRow;
-    readonly changes: number;
+    readonly review?: WorktreeChanged;
+    readonly changed?: boolean;
   }>();
-  const removeNow = async (row: WorktreeRow, changes: number) => {
+  const removeNow = async (row: WorktreeRow, confirmation?: string) => {
     const missing = row.worktree.missing === true;
-    const result = await remove.run({ target: row.worktree.path, changes });
+    if (confirmation === undefined) setConfirming({ row });
+    const result = await remove.run({
+      target: row.worktree.path,
+      confirmation,
+    });
     const changed = result._tag === "Ok" ? undefined : rejection(result);
     if (changed?._tag === "WorktreeChanged") {
-      setConfirming({ row, changes: changed.changes });
+      setConfirming((current) =>
+        current?.row === row || missing
+          ? { row, review: changed, changed: confirmation !== undefined }
+          : current,
+      );
       return;
     }
     if (result._tag === "Ok") {
@@ -149,10 +159,8 @@ export function useWorktrees(wanted: boolean) {
         ...worktreeFailureMessages,
       });
     },
-    remove: (row: WorktreeRow) => {
-      if (row.worktree.missing) void removeNow(row, 0);
-      else setConfirming({ row, changes: row.unstaged + row.staged });
-    },
+    remove: (row: WorktreeRow) =>
+      void removeNow(row, row.worktree.missing ? "prune" : undefined),
     unlock: async (row: WorktreeRow) =>
       errorToast.failure(
         "unlockWorktree",
@@ -161,11 +169,12 @@ export function useWorktrees(wanted: boolean) {
     switchTo: (row: WorktreeRow) => scope?.switchWorktree(row.worktree.path),
     confirmation: {
       row: confirming?.row,
-      changes: confirming?.changes,
-      busy: remove.running,
+      review: confirming?.review,
+      changed: confirming?.changed,
+      busy: confirming?.review !== undefined && remove.running,
       confirm: () => {
-        if (confirming !== undefined)
-          void removeNow(confirming.row, confirming.changes);
+        if (confirming?.review !== undefined)
+          void removeNow(confirming.row, confirming.review.fingerprint);
       },
       cancel: () => setConfirming(undefined),
     },

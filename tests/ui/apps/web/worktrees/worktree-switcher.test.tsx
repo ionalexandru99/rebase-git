@@ -7,7 +7,11 @@ import {
   RepositoryWorktreesApi,
   type WorktreeTarget,
 } from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
-import { fakeRequests, respond } from "#tests-support/fake-requests.ts";
+import {
+  fakeRequests,
+  rejected,
+  respond,
+} from "#tests-support/fake-requests.ts";
 import {
   commitId,
   mainPath,
@@ -17,6 +21,7 @@ import {
   topicPath,
   worktree,
   worktreeChanges,
+  worktreeReview,
 } from "#tests-support/fixtures.ts";
 import { render, testChanges } from "#tests-support/render.tsx";
 import { WorktreeSwitcher } from "#web/features/worktrees/worktree-switcher.tsx";
@@ -57,13 +62,20 @@ describe("worktree switcher", () => {
       button: "right",
     });
     await screen.getByRole("menuitem", { name: "Remove…" }).click();
-    await screen
-      .getByRole("alertdialog", { name: `Remove ${topicPath}?` })
-      .getByRole("button", { name: "Remove" })
-      .click();
+    const dialog = screen.getByRole("alertdialog", {
+      name: `Remove ${topicPath}?`,
+    });
+    await expect.element(dialog.getByText(/notes.md/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove" }).click();
+    await expect.element(dialog.getByText(/worktree changed/i)).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: "Cancel" }))
+      .toHaveFocus();
+    await dialog.getByRole("button", { name: "Remove" }).click();
     await vi.waitFor(() =>
-      expect(removed).toEqual([
-        { repositoryId, worktreePath: mainPath, target: topicPath, changes: 2 },
+      expect(removed.map(({ confirmation }) => confirmation)).toEqual([
+        "a".repeat(64),
+        "b".repeat(64),
       ]),
     );
 
@@ -83,7 +95,7 @@ describe("worktree switcher", () => {
           repositoryId,
           worktreePath: mainPath,
           target: spikePath,
-          changes: 0,
+          confirmation: "prune",
         },
       }),
     );
@@ -178,7 +190,13 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
       separator: "/" as const,
     })),
     respond(RepositoryWorktreesApi.remove, async (command) => {
+      if (command.confirmation === undefined)
+        throw rejected(
+          worktreeReview(command.target === topicPath ? ["notes.md"] : []),
+        );
       removed.push(command);
+      if (command.target === topicPath && removed.length === 1)
+        throw rejected(worktreeReview(["notes.md"], "b".repeat(64)));
       return {};
     }),
     respond(RepositoryWorktreesApi.unlock, async (command) => {

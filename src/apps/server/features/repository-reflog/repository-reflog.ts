@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { lstat, readdir, readlink } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import {
   type HeadMoved,
@@ -21,7 +19,6 @@ import {
   isGitFailed,
   runRepositoryGit,
 } from "#server/adapters/local-git/git-commands.ts";
-import { isMissingPath } from "#server/error-inspection.ts";
 import { changeIo } from "#server/features/repository-changes/git/change-failures.ts";
 import { mapConcurrently } from "#server/features/repository-changes/git/change-files.ts";
 import {
@@ -29,7 +26,11 @@ import {
   parseReflog,
 } from "#server/features/repository-reflog/reflog-entries.ts";
 import { readRefTarget } from "#server/features/repository-refs/git/ref-git.ts";
-import { fingerprint } from "#server/repository/comparison/fingerprint.ts";
+import {
+  contentIdentity,
+  fingerprint,
+  worktreeEntry,
+} from "#server/repository/comparison/fingerprint.ts";
 import {
   atRebaseEditStop,
   type RepositoryWritePolicy,
@@ -255,29 +256,4 @@ async function blockingPaths(directory: string, path: string, mode: string) {
         "/",
       ),
     );
-}
-
-async function worktreeEntry(directory: string, path: string) {
-  let current = "";
-  for (const part of path.split("/")) {
-    current = current ? `${current}/${part}` : part;
-    const info = await lstat(join(directory, current)).catch((error) => {
-      if (isMissingPath(error)) return null;
-      throw error;
-    });
-    if (!info) return;
-    if (!info.isDirectory() || current === path) return { path: current, info };
-  }
-}
-
-async function contentIdentity(directory: string, path: string) {
-  const entry = await worktreeEntry(directory, path);
-  if (entry?.path !== path) return "missing";
-  const file = join(directory, path);
-  const hash = createHash("sha256");
-  if (entry.info.isSymbolicLink())
-    hash.update(await readlink(file, { encoding: "buffer" }));
-  else if (entry.info.isFile())
-    for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return `${entry.info.mode}:${hash.digest("hex")}`;
 }

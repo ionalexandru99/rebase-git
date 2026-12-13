@@ -2,9 +2,9 @@ import { readdir, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import {
   type CreateWorktree,
+  type RemoveWorktree,
   type RepositoryWorktreeStatus,
   RepositoryWorktreesApi,
-  type WorktreeChanged,
   type WorktreeRejected,
   type WorktreeTarget,
 } from "#contracts/repository-worktrees/repository-worktrees.contract.ts";
@@ -19,7 +19,6 @@ import {
   isGitFailed,
   runRepositoryGit,
 } from "#server/adapters/local-git/git-commands.ts";
-import { conflicted } from "#server/features/repository-changes/git/read-changes.ts";
 import { branchWriteFailed } from "#server/features/repository-refs/git/branches/branch-failures.ts";
 import {
   readBranchTarget,
@@ -28,6 +27,10 @@ import {
   setUpstreamArguments,
 } from "#server/features/repository-refs/git/branches/branch-git.ts";
 import { refCommand } from "#server/features/repository-refs/git/ref-git.ts";
+import {
+  confirmRemoval,
+  countChanges,
+} from "#server/features/repository-worktrees/worktree-changes.ts";
 import {
   readWorktreeFolder,
   setWorktreeFolder,
@@ -140,9 +143,7 @@ export async function createWorktree(
 
 export async function removeWorktree(
   git: GitCommandRunner,
-  command: Omit<WorktreeTarget, "repositoryId"> & {
-    readonly changes: number | "automatic";
-  },
+  command: Omit<RemoveWorktree, "repositoryId">,
 ) {
   const worktree = await findRemovable(git, command);
   if (worktree === undefined) return {};
@@ -151,17 +152,11 @@ export async function removeWorktree(
     (await commitsOnNoBranch(git, command.worktreePath, worktree.head.commit))
   )
     throw rejected("Unsaved");
-  const { unstaged, staged } =
-    worktree.missing === true
-      ? { unstaged: 0, staged: 0 }
-      : await countChanges(git, worktree.path, command.changes === "automatic");
-  const changes = unstaged + staged;
-  if (changes > 0 && changes !== command.changes)
-    throw { _tag: "WorktreeChanged", changes } satisfies WorktreeChanged;
+  const { force } = await confirmRemoval(git, worktree, command.confirmation);
   await runRepositoryGit(
     git,
     command.worktreePath,
-    ["worktree", "remove", ...(changes > 0 ? ["--force"] : []), worktree.path],
+    ["worktree", "remove", ...(force ? ["--force"] : []), worktree.path],
     worktreeCommand,
   );
   return {};
@@ -262,31 +257,6 @@ async function commitsOnNoBranch(
     refCommand,
   );
   return output.trim().length > 0;
-}
-
-async function countChanges(
-  git: GitCommandRunner,
-  directory: string,
-  includeIgnored = false,
-) {
-  const output = await runRepositoryGit(git, directory, [
-    "status",
-    "--porcelain",
-    "-z",
-    "--no-renames",
-    "--untracked-files=normal",
-    ...(includeIgnored ? ["--ignored=matching"] : []),
-  ]);
-  const codes = output
-    .split("\0")
-    .filter((entry) => entry.length > 0)
-    .map((entry) => entry.slice(0, 2));
-  return {
-    unstaged: codes.filter((xy) => xy[1] !== " ").length,
-    staged: codes.filter(
-      (xy) => xy[0] !== " " && xy[0] !== "?" && !conflicted(xy),
-    ).length,
-  };
 }
 
 async function mapWithConcurrency<Item, Result>(
