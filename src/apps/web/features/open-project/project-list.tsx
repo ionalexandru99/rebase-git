@@ -4,6 +4,7 @@ import {
   formatLastOpened,
   type OpenProjectRepositoryItem,
 } from "#web/features/open-project/open-project-state.ts";
+import { ProjectOperations } from "#web/features/operation-recovery/project-operations.tsx";
 import { RepositoryBadge } from "#web/features/repository-catalog/repository-badge.tsx";
 import { RepositorySettingsButton } from "#web/features/repository-settings/repository-settings-button.tsx";
 import { useNow } from "#web/lib/age-label.ts";
@@ -23,7 +24,10 @@ export function ProjectList({
   readonly hiddenCount: number;
   readonly items: readonly OpenProjectRepositoryItem[];
   readonly onActivate: (key: string) => void;
-  readonly onOpen: (repository: RepositoryCatalogEntry) => void;
+  readonly onOpen: (
+    repository: RepositoryCatalogEntry,
+    worktreePath?: string,
+  ) => void;
   readonly onOpenSettings: (repository: RepositoryCatalogEntry) => void;
   readonly onShowAll: () => void;
 }): JSX.Element | null {
@@ -37,7 +41,7 @@ export function ProjectList({
       </OpenProjectSectionHeading>
       {items.map((item) => (
         <div
-          className="group grid h-11 min-w-0 grid-cols-[minmax(0,1fr)_1.75rem] items-center rounded-control px-2.5 hover:bg-accent has-[[aria-expanded=true]]:bg-accent data-[active=true]:bg-accent data-[available=false]:opacity-40"
+          className="group relative grid h-11 min-w-0 grid-cols-[minmax(0,1fr)_1.75rem] items-center rounded-control px-2.5 hover:bg-accent has-[[aria-expanded=true]]:bg-accent data-[active=true]:bg-accent data-[available=false]:opacity-40"
           data-active={activeKey === item.key}
           data-available={!disabled}
           key={item.key}
@@ -70,6 +74,10 @@ export function ProjectList({
               {formatLastOpened(item.repository.lastOpenedAt, now)}
             </span>
           </button>
+          <ProjectOperations
+            repository={item.repository}
+            onOpen={(path) => onOpen(item.repository, path)}
+          />
           <RepositorySettingsButton
             name={item.repository.name}
             onOpen={() => onOpenSettings(item.repository)}

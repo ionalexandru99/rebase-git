@@ -1,9 +1,13 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { startEnvironmentServer } from "#tests-support/environment-server.ts";
-import { createRepository, git } from "#tests-support/git.ts";
+import {
+  createDivergedRepository,
+  createRepository,
+  git,
+} from "#tests-support/git.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
 
 test("opens a repository and checks out a local branch", async ({ page }) => {
@@ -186,6 +190,51 @@ test("restores open projects and the linked worktree's Diffs draft after reload"
     ).toBeVisible();
     await expect(linked).toBeVisible();
     await expect(subject).toHaveValue("Keep this draft");
+  } finally {
+    server.child.kill("SIGTERM");
+    await removeTemporaryDirectory(home);
+  }
+});
+
+test("finds a linked rebase after reload and opens its conflicts from another project", async ({
+  page,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), "rebase-recovery-"));
+  const repository = join(home, "payments");
+  const linked = join(home, "refunds");
+  const { directory } = await createDivergedRepository(home);
+  await rename(directory, repository);
+  await git(repository, "worktree", "add", linked, "topic");
+  await createRepository(join(home, "worker"));
+  const server = startEnvironmentServer(home);
+  try {
+    await page.goto(await server.waitForPairingUrl());
+    await openRepository(page, "payments");
+    const projects = page.getByRole("navigation", { name: "Projects" });
+    await projects.getByRole("button", { name: "Open project" }).click();
+    await openRepository(page, "worker");
+    await expect(git(linked, "rebase", "main")).rejects.toThrow();
+
+    await page.reload();
+
+    await expect(
+      projects.getByRole("button", { name: "Open worker" }),
+    ).toHaveAttribute("aria-current", "page");
+    const recovery = projects.getByRole("button", {
+      name: "Paused Git operations in payments",
+    });
+    await recovery.click();
+    await page
+      .getByRole("button", { name: /refunds.*Rebase.*1 conflict/ })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Worktree refunds" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Conflict file.txt" }),
+    ).toBeVisible();
+    await git(linked, "rebase", "--abort");
+    await expect(recovery).toHaveCount(0);
   } finally {
     server.child.kill("SIGTERM");
     await removeTemporaryDirectory(home);

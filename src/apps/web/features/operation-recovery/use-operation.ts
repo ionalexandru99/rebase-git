@@ -28,7 +28,9 @@ export function useOperation(
     {
       changes: "index",
       refetchOnWindowFocus: "always",
-      ...(polling ? { refetchInterval: operationRefreshMilliseconds } : {}),
+      ...(polling
+        ? { staleTime: 0, refetchInterval: operationRefreshMilliseconds }
+        : {}),
     },
   );
 }
@@ -99,6 +101,7 @@ export function useWorktreeOperation(
   if (!matches) return null;
   return {
     operation: query.data ?? null,
+    revalidating: query.isFetching && !query.isFetchedAfterMount,
     checking:
       query.data === undefined ||
       query.isError ||

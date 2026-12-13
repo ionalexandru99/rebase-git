@@ -249,7 +249,16 @@ function useRepositoryOpening(navigate: Navigate) {
   const available = status.availability === "available";
   const showRepository = (repository: OpenRepository) =>
     navigate({ type: "open-repository", repository });
-  const openRepository = (repository: OpenRepository) => {
+  const openRepository = (
+    repository: OpenRepository,
+    worktreePath?: string,
+  ) => {
+    if (worktreePath !== undefined)
+      navigate({
+        type: "switch-worktree",
+        repositoryId: repository.id,
+        worktreePath,
+      });
     showRepository(repository);
     if (available) void recordOpened({ repositoryId: repository.id });
   };

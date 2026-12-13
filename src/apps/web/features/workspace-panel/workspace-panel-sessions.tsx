@@ -20,6 +20,7 @@ import {
 } from "#web/features/workspace-panel/panel-view-sessions.ts";
 import {
   type WorkspacePanelKind,
+  type WorkspacePanelOpenAction,
   workspacePanelDefinitions,
 } from "#web/features/workspace-panel/workspace-panel-definitions.ts";
 import type {
@@ -32,6 +33,7 @@ import type {
   WorkspacePanelScope,
 } from "#web/features/workspace-panel/workspace-panel-session.ts";
 import { tabKind } from "#web/features/workspace-panel/workspace-panel-state.ts";
+import { useEnvironment } from "#web/platform/query/environment-context.tsx";
 import { useStore } from "#web/platform/store/use-store.ts";
 
 const SessionsContext = createContext<
@@ -171,6 +173,26 @@ function PanelContent({ kind }: { readonly kind: WorkspacePanelKind }) {
       <Content />
     </Suspense>
   );
+}
+
+export function useOpenWorktreePanel(repository: {
+  readonly id: string;
+  readonly logicalRepositoryId?: string;
+}) {
+  const { environmentId } = useEnvironment();
+  const collection = useContext(SessionsContext);
+  return (worktreePath: string, action: WorkspacePanelOpenAction) => {
+    if (!collection || !environmentId) return;
+    collection.open(
+      {
+        environmentId,
+        repositoryId: repository.id,
+        logicalRepositoryId: repository.logicalRepositoryId ?? repository.id,
+        worktreePath,
+      },
+      action,
+    );
+  };
 }
 
 export function usePanelSession(scope: WorkspacePanelScope) {
