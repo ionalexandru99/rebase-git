@@ -151,6 +151,47 @@ test("reopens cached history and reveals a merged commit through offline search"
   }
 });
 
+test("restores open projects and the linked worktree's Diffs draft after reload", async ({
+  page,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), "rebase-projects-"));
+  const repository = join(home, "payments");
+  await createRepository(repository);
+  await createRepository(join(home, "worker"));
+  await git(repository, "worktree", "add", "-b", "topic", join(home, "linked"));
+  const server = startEnvironmentServer(home);
+  try {
+    await page.goto(await server.waitForPairingUrl());
+    await openRepository(page, "payments");
+    const projects = page.getByRole("navigation", { name: "Projects" });
+    await projects.getByRole("button", { name: "Open project" }).click();
+    await openRepository(page, "worker");
+    const payments = projects.getByRole("button", { name: "Open payments" });
+    await payments.click();
+    await page
+      .getByRole("treeitem", { name: /^topic, linked worktree/ })
+      .dblclick();
+    const linked = page.getByRole("button", { name: "Worktree linked" });
+    await expect(linked).toBeVisible();
+    await page.getByRole("button", { name: "Show side panel" }).click();
+    await page.getByRole("button", { name: /^Diffs / }).click();
+    const subject = page.getByRole("textbox", { name: "Commit subject" });
+    await subject.fill("Keep this draft");
+
+    await page.reload();
+
+    await expect(payments).toHaveAttribute("aria-current", "page");
+    await expect(
+      projects.getByRole("button", { name: "Open worker" }),
+    ).toBeVisible();
+    await expect(linked).toBeVisible();
+    await expect(subject).toHaveValue("Keep this draft");
+  } finally {
+    server.child.kill("SIGTERM");
+    await removeTemporaryDirectory(home);
+  }
+});
+
 async function openRepository(page: Page, name: string) {
   await page.getByRole("button", { name: "Browse files" }).click();
   const picker = page.getByRole("dialog", { name: "Choose repository" });

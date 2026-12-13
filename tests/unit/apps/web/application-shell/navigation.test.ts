@@ -3,7 +3,6 @@ import type { RepositoryCatalogEntry } from "#contracts/repository-catalog/repos
 import { catalogEntry } from "#tests-support/fixtures.ts";
 import {
   initialNavigation,
-  type Navigation,
   reduceNavigation,
 } from "#web/app/shell/use-navigation.ts";
 
@@ -23,9 +22,11 @@ describe("shell navigation", () => {
     });
 
     expect(opened).toMatchObject({
-      openRepositories: [payments],
       repositorySettingsId: undefined,
-      selectedRepositoryId: payments.id,
+      projects: {
+        openRepositoryIds: [payments.id],
+        selectedRepositoryId: payments.id,
+      },
       workspaceView: "repository",
     });
   });
@@ -39,8 +40,10 @@ describe("shell navigation", () => {
     });
 
     expect(selected).toMatchObject({
-      openRepositories: [payments, worker],
-      selectedRepositoryId: payments.id,
+      projects: {
+        openRepositoryIds: [payments.id, worker.id],
+        selectedRepositoryId: payments.id,
+      },
     });
   });
 
@@ -50,8 +53,10 @@ describe("shell navigation", () => {
     const openProject = reduceNavigation(state, { type: "show-open-project" });
 
     expect(openProject).toMatchObject({
-      openRepositories: [payments],
-      selectedRepositoryId: payments.id,
+      projects: {
+        openRepositoryIds: [payments.id],
+        selectedRepositoryId: payments.id,
+      },
       workspaceView: "open-project",
     });
   });
@@ -68,9 +73,8 @@ describe("shell navigation", () => {
     });
 
     expect(closed).toMatchObject({
-      openRepositories: [],
       repositorySettingsId: undefined,
-      selectedRepositoryId: undefined,
+      projects: { openRepositoryIds: [], selectedRepositoryId: undefined },
       workspaceView: "open-project",
     });
   });
@@ -82,16 +86,16 @@ describe("shell navigation", () => {
     });
 
     expect(closed).toMatchObject({
-      openRepositories: [payments],
-      selectedRepositoryId: payments.id,
+      projects: {
+        openRepositoryIds: [payments.id],
+        selectedRepositoryId: payments.id,
+      },
       workspaceView: "repository",
     });
   });
 });
 
-function openAll(
-  ...repositories: readonly RepositoryCatalogEntry[]
-): Navigation {
+function openAll(...repositories: readonly RepositoryCatalogEntry[]) {
   return repositories.reduce(
     (navigation, repository) =>
       reduceNavigation(navigation, { type: "open-repository", repository }),

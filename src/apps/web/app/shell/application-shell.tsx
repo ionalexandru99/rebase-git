@@ -83,6 +83,7 @@ export function ApplicationShell({
   return (
     <EnvironmentProvider environment={environment}>
       <Shell
+        key={environmentId}
         {...props}
         initialRepositoryPath={
           connected ? session.initialRepositoryPath : undefined
@@ -249,9 +250,8 @@ function useRepositoryOpening(navigate: Navigate) {
   const showRepository = (repository: OpenRepository) =>
     navigate({ type: "open-repository", repository });
   const openRepository = (repository: OpenRepository) => {
-    if (!available) return;
     showRepository(repository);
-    void recordOpened({ repositoryId: repository.id });
+    if (available) void recordOpened({ repositoryId: repository.id });
   };
   return { openRepository, showRepository };
 }

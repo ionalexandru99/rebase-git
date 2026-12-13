@@ -232,7 +232,8 @@ function launchApplication(environment: Record<string, string>) {
 
 async function connectedWindow(application: ElectronApplication) {
   const window = await application.firstWindow();
-  await expect(window.getByRole("status")).toHaveText("Available");
+  const projects = window.getByRole("navigation", { name: "Projects" });
+  await expect(projects.getByRole("status")).toHaveText("Available");
   return window;
 }
 

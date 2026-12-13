@@ -180,7 +180,7 @@ function ExpandedProjectsSidebar({
                 }
                 aria-label={`Open ${repository.name}`}
                 className="grid h-full min-w-0 grid-cols-[1.875rem_minmax(0,1fr)] items-center gap-2.5 text-left text-body outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40 disabled:pointer-events-none disabled:opacity-40"
-                disabled={environmentStatus.availability !== "available"}
+                disabled={environmentStatus.availability === "unavailable"}
                 onClick={() => selectRepository(repository)}
                 type="button"
               >
@@ -263,7 +263,7 @@ function CollapsedProjectsSidebar({
             }
             aria-label={repository.name}
             className={`rounded-control outline-none hover:brightness-125 focus-visible:ring-2 focus-visible:ring-sidebar-ring/40 disabled:pointer-events-none disabled:opacity-40 ${navigation.selectedRepositoryId === repository.id ? "ring-[1.5px] ring-sidebar-accent-foreground ring-offset-2 ring-offset-sidebar" : ""}`}
-            disabled={environmentStatus.availability !== "available"}
+            disabled={environmentStatus.availability === "unavailable"}
             key={repository.id}
             onClick={() => selectRepository(repository)}
             type="button"
