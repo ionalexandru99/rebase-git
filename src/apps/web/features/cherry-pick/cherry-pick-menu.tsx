@@ -4,7 +4,10 @@ import { useRef, useState } from "react";
 import { CommitInspectionApi } from "#contracts/commit-inspection/commit-inspection.contract.ts";
 import { RepositoryChangesApi } from "#contracts/repository-changes/repository-changes.contract.ts";
 import type { RepositoryCommit } from "#contracts/repository-history/repository-history.contract.ts";
-import type { CherryPickResult } from "#contracts/repository-operations/repository-operations.contract.ts";
+import {
+  type CherryPickResult,
+  maximumCherryPickCommits,
+} from "#contracts/repository-operations/repository-operations.contract.ts";
 import type { Action } from "#web/components/ui/action-menu.tsx";
 import {
   ContextMenuContent,
@@ -63,7 +66,12 @@ export function useCherryPick(
   ) => {
     const current = ++request.current;
     setPlan(undefined);
-    if (history === undefined || scope === undefined) return;
+    if (
+      history === undefined ||
+      scope === undefined ||
+      oids.length > maximumCherryPickCommits
+    )
+      return;
     void resolvePlan(history, scope, oids).then(
       (resolved) => {
         if (current === request.current) setPlan(resolved);
@@ -91,10 +99,18 @@ export function useCherryPick(
       });
   };
 
-  const action = (): Action | undefined => {
-    if (plan === undefined || head === undefined || repository === undefined)
-      return undefined;
-    const count = plan.commits.length;
+  const action = (count: number): Action | undefined => {
+    if (head === undefined || repository === undefined) return undefined;
+    if (count > maximumCherryPickCommits)
+      return {
+        id: "cherryPick",
+        label: `Cherry-pick ${count} commits`,
+        group: "operation",
+        enabled: false,
+        reason: `${maximumCherryPickCommits.toLocaleString("en-US")} commits at most`,
+        run: () => undefined,
+      };
+    if (plan === undefined || plan.commits.length !== count) return undefined;
     const blocked = !repository.writable
       ? "Read only"
       : !start.canRun || !repository.connected

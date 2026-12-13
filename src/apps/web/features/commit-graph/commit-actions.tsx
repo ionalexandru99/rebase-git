@@ -88,7 +88,7 @@ export function useCommitActions({
         selected.length === 2
           ? compare.pairFor(selected)
           : compare.actionFor(oid),
-      cherryPick: cherryPick.action(),
+      cherryPick: cherryPick.action(selected.length),
       merge: merge.actionFor(oid),
       rebase: rebase.actionFor(oid),
       revert: revert.actionFor(selected),

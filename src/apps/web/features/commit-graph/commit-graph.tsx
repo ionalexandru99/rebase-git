@@ -157,6 +157,7 @@ export function CommitGraph({
     resident,
     navigation,
     activeCommitOid,
+    menuCommitOid,
     beginNavigation,
     toggleMerge,
     navigateToOid,
@@ -211,9 +212,11 @@ export function CommitGraph({
   );
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
-    if (isContextMenuKey(event) && activeCommitOid !== undefined) {
+    if (isContextMenuKey(event)) {
+      const oid = menuCommitOid();
+      if (oid === undefined) return;
       event.preventDefault();
-      openContextMenuAt(document.getElementById(commitRowId(activeCommitOid)));
+      openContextMenuAt(document.getElementById(commitRowId(oid)));
       return;
     }
     if (
@@ -251,20 +254,18 @@ export function CommitGraph({
     const oid = eventCommitOid(event);
     const index = oid === undefined ? undefined : resident.indexOf(oid);
     if (oid === undefined || index === undefined) return;
-    beginNavigation();
-    setMenuOid(oid);
-    merge.inspect(oid);
-    rebase.inspect(oid);
-    const selection = navigation.selected.has(oid)
-      ? [...navigation.selected]
-      : [oid];
-    cherryPick.open(selection, scopeQuery);
-    rewrite.open(selection, scopeQuery);
-    navigation.select(
-      oid,
-      index,
-      navigation.selected.has(oid) ? "activate" : "replace",
-    );
+    setMenuOid(undefined);
+    navigation.withSelection((oids) => {
+      beginNavigation();
+      setMenuOid(oid);
+      merge.inspect(oid);
+      rebase.inspect(oid);
+      const selected = oids.includes(oid);
+      const selection = selected ? oids : [oid];
+      cherryPick.open(selection, scopeQuery);
+      rewrite.open(selection, scopeQuery);
+      navigation.select(oid, index, selected ? "activate" : "replace");
+    });
   };
 
   const failure =
@@ -340,7 +341,7 @@ export function CommitGraph({
                     : commands.actionsFor(
                         menuOid,
                         navigation.selected.has(menuOid)
-                          ? [...navigation.selected]
+                          ? navigation.selection.selectedOids
                           : [menuOid],
                       )
                 }

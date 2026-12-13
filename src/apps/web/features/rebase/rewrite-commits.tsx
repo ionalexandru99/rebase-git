@@ -6,6 +6,7 @@ import { useErrorToast } from "#web/features/notifications/notifications.tsx";
 import { ConfirmNotice } from "#web/features/notifications/persistent-notification.tsx";
 import { useOperationStart } from "#web/features/operation-recovery/use-operation.ts";
 import { useChangedFileCount } from "#web/features/rebase/rebase-actions.ts";
+import { maximumPlanCommits } from "#web/features/rebase/rebase-plan.ts";
 import {
   type ReadyPlan,
   type Rewrite,
@@ -50,7 +51,12 @@ export function useRewriteCommits(
   ) => {
     const current = ++request.current;
     setPlans({});
-    if (history === undefined || scope === undefined || head === undefined)
+    if (
+      history === undefined ||
+      scope === undefined ||
+      head === undefined ||
+      oids.length > maximumPlanCommits
+    )
       return;
     const plan = (rewrite: Rewrite) =>
       rewritePlan(

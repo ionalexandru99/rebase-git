@@ -69,13 +69,12 @@ async function fixture(
     ),
     respond(RepositoryOperationsApi.start, (input) => start(input)),
   );
+  const reader = historyReader({ commits, status: "ready" });
   const screen = await render(
     <TestWorkspacePanel>
       <RepositoryScopeProvider scope={repositoryScope()}>
         <div style={{ height: 520, width: 900 }}>
-          <CherryPickGraph
-            history={historyReader({ commits, status: "ready" })}
-          />
+          <CherryPickGraph history={reader} />
         </div>
       </RepositoryScopeProvider>
     </TestWorkspacePanel>,
@@ -85,10 +84,30 @@ async function fixture(
     screen
       .getByRole("grid")
       .getByRole("row", { name: new RegExp(`^Commit ${index},`) });
-  return { screen, start, row };
+  return { screen, start, row, reader };
 }
 
 describe("cherry-pick from the graph menu", () => {
+  it("counts the whole history when the menu opens before Select All finishes", async () => {
+    const { screen, row, reader } = await fixture(history(2_500));
+    await row(0).click();
+    const grid = screen.getByRole("grid").element();
+    grid.scrollTop = grid.scrollHeight;
+    await expect.element(row(2_499)).toBeVisible();
+    const release = Promise.withResolvers<void>();
+    reader.hold = release.promise;
+    await userEvent.keyboard("{Control>}a{/Control}{Shift>}{F10}{/Shift}");
+    release.resolve();
+
+    await expect
+      .element(
+        screen.getByRole("menuitem", { name: /^Cherry-pick 2500 commits/ }),
+      )
+      .toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}{Control>}{Home}{/Control}");
+    await expect.element(row(1)).toHaveAttribute("aria-selected", "true");
+  });
+
   it("previews the selection oldest first and runs it in that order", async () => {
     const { screen, start, row } = await fixture(history(4));
     await row(0).click();

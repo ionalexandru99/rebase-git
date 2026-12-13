@@ -98,9 +98,10 @@ export const StartRevert = z.object({
 export type StartRevert = z.infer<typeof StartRevert>;
 export const CherryPickResult = z.enum(["commit", "stage"]);
 export type CherryPickResult = z.infer<typeof CherryPickResult>;
+export const maximumCherryPickCommits = 1_000;
 export const StartCherryPick = z.object({
   _tag: z.literal("CherryPick"),
-  commits: z.array(ObjectId).min(1).max(1_000).readonly(),
+  commits: z.array(ObjectId).min(1).max(maximumCherryPickCommits).readonly(),
   mainline: z.int().min(1).max(64).nullable(),
   result: CherryPickResult,
 });

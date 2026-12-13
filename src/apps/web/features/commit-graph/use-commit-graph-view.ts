@@ -123,7 +123,6 @@ export function useCommitGraphView({
         ? undefined
         : current.start + found;
     },
-    oids: () => current?.rows.map((row) => row.commit.oid) ?? [],
   };
   const navigationIntent = useRef(0);
   const beginNavigation = () => {
@@ -244,6 +243,14 @@ export function useCommitGraphView({
     oids.includes(navigation.selection.activeOid)
       ? navigation.selection.activeOid
       : undefined;
+  const menuCommitOid = () => {
+    if (activeCommitOid !== undefined) return activeCommitOid;
+    const first = resident.oidAt(range.first);
+    return first !== undefined &&
+      (navigation.selected.has(first) || navigation.isSelectingAll())
+      ? first
+      : undefined;
+  };
   const onRange = (first: number, last: number) =>
     setRange((previous) =>
       previous.first === first && previous.last === last
@@ -264,6 +271,7 @@ export function useCommitGraphView({
     resident,
     navigation,
     activeCommitOid,
+    menuCommitOid,
     beginNavigation,
     toggleMerge,
     navigateToOid,
