@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -183,20 +183,22 @@ function rebase(arguments_: readonly string[]) {
 
 async function serveRelease() {
   const files = new Map<string, Buffer>();
-  const broken = join(root, releaseArchiveName(brokenVersion));
+  const broken = releaseArchiveName(brokenVersion);
+  await copyFile("LICENSE", join(root, "LICENSE"));
   expectOutput(
     await run(
       tarCommand(),
       [windows ? "-acf" : "-czf", broken, "LICENSE"],
       process.env,
-      process.cwd(),
     ),
     0,
     "",
   );
   for (const releaseVersion of [version, stable, nightly, brokenVersion]) {
     const contents =
-      releaseVersion === brokenVersion ? await readFile(broken) : archive;
+      releaseVersion === brokenVersion
+        ? await readFile(join(root, broken))
+        : archive;
     const checksum = createHash("sha256").update(contents).digest("hex");
     const name = releaseArchiveName(releaseVersion);
     files.set(`/download/v${releaseVersion}/${name}`, contents);
