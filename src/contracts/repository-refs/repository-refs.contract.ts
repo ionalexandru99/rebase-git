@@ -126,9 +126,22 @@ export const CheckoutRepositoryRef = z.object({
 });
 export type CheckoutRepositoryRef = z.infer<typeof CheckoutRepositoryRef>;
 
+const KeptCheckoutStash = z.union([
+  z.object({
+    oid: ObjectId,
+    outcome: z.enum(["Backup", "NotRestored", "IndexConflict", "SaveFailed"]),
+  }),
+  z.object({
+    oid: ObjectId,
+    outcome: z.literal("Conflicts"),
+    conflicts: z.int().positive(),
+  }),
+]);
+export type KeptCheckoutStash = z.infer<typeof KeptCheckoutStash>;
+
 export const RepositoryCheckedOut = z.object({
   head: RepositoryHead,
-  stash: z.enum(["none", "restored", "kept"]),
+  stash: z.union([z.enum(["none", "restored"]), KeptCheckoutStash]),
   worktreePath: RepositoryPath,
 });
 export type RepositoryCheckedOut = z.infer<typeof RepositoryCheckedOut>;
@@ -145,13 +158,14 @@ export const BranchCheckedOutElsewhere = z.object({
 });
 export const CheckoutRejected = z.object({
   _tag: z.literal("CheckoutRejected"),
-  reason: z.enum(["LocalChanges", "StashFailed", "StashKept"]),
+  reason: z.enum(["LocalChanges", "StashFailed"]),
 });
 
 export const RepositoryCheckoutFailure = z.discriminatedUnion("_tag", [
   RefMissing,
   BranchCheckedOutElsewhere,
   CheckoutRejected,
+  z.object({ _tag: z.literal("CheckoutStashKept"), stash: KeptCheckoutStash }),
 ]);
 export type RepositoryCheckoutFailure = z.infer<
   typeof RepositoryCheckoutFailure

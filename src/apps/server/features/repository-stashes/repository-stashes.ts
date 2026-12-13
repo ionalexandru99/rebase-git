@@ -132,7 +132,7 @@ async function moveToTop(
   await dropEntry(git, directory, { index: entry.index + 1 });
 }
 
-async function countConflicts(git: GitCommandRunner, directory: string) {
+export async function countConflicts(git: GitCommandRunner, directory: string) {
   const output = await runRepositoryGit(git, directory, [
     "diff",
     "--name-only",

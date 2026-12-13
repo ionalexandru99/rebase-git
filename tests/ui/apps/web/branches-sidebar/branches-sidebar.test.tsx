@@ -417,13 +417,40 @@ describe("branches sidebar", () => {
     await expect.poll(() => reads.length).toBe(2);
   });
 
-  it("points to Stashes when checkout keeps a copy of local changes", async () => {
-    const { screen } = await renderSidebar({ stash: "kept" });
+  it("identifies a leftover backup without suggesting the edits still need restoring", async () => {
+    const { screen } = await renderSidebar({
+      stash: { oid: commitId, outcome: "Backup" },
+    });
 
     await screen.getByRole("treeitem", { name: "feature" }).dblClick();
 
     await expect
-      .element(screen.getByText("A copy of your changes is in Stashes."))
+      .element(screen.getByText(/Local changes restored\. Backup in Stashes/))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/Before checking out feature.*aaaaaaaa/))
+      .toBeVisible();
+  });
+
+  it("reports conflicts and the retained stash even when checkout fails", async () => {
+    const { screen } = await renderSidebar({
+      routes: [
+        respond(RepositoryRefsApi.checkout, async () => {
+          throw rejected({
+            _tag: "CheckoutStashKept",
+            stash: { oid: commitId, outcome: "Conflicts", conflicts: 2 },
+          });
+        }),
+      ],
+    });
+
+    await screen.getByRole("treeitem", { name: "feature" }).dblClick();
+
+    await expect
+      .element(screen.getByText("Couldn't switch branches"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/2 files have conflicts.*aaaaaaaa/))
       .toBeVisible();
   });
 
