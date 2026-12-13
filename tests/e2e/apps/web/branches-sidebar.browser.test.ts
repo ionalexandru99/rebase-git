@@ -233,6 +233,9 @@ test("finds a linked rebase after reload and opens its conflicts from another pr
     ).toBeVisible();
     await page.getByRole("button", { name: "Restore side panel" }).click();
     await expect(
+      page.getByRole("region", { name: "Working file" }),
+    ).toBeVisible();
+    await expect(
       page.getByRole("button", { name: "Worktree refunds" }),
     ).toBeVisible();
     await git(linked, "rebase", "--abort");

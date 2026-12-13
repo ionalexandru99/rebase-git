@@ -20,6 +20,12 @@ function usePanelController(scope: WorkspacePanelScope) {
   const store = session.store;
   const [layout, setLayout] = useState<"wide" | "compact" | "single">("wide");
   const [restored, setRestored] = useState(false);
+  const changes = useStore(
+    store,
+    (state) => state.open && state.active === "changes",
+  );
+  const expandForContent = useStore(session, (view) => view.expandForContent);
+  if (restored && !changes) setRestored(false);
   const [launcher, setLauncher] = useState<{
     store: WorkspacePanelStore;
     open: boolean;
@@ -41,13 +47,7 @@ function usePanelController(scope: WorkspacePanelScope) {
   const dispatch = (action: WorkspacePanelAction) => {
     const before = store.getSnapshot();
     store.dispatch(action);
-    if (action.type === "expand")
-      setRestored(before.active === "changes" && !action.expanded);
-    else if (
-      action.type === "visibility" ||
-      before.active !== store.getSnapshot().active
-    )
-      setRestored(false);
+    if (action.type === "expand") setRestored(changes && !action.expanded);
     if (action.type === "visibility" && !action.open)
       focusPending.current = false;
     if (!focusesPanel(action)) return;
@@ -59,9 +59,10 @@ function usePanelController(scope: WorkspacePanelScope) {
   };
   return {
     session,
-    layout,
     setLayout,
-    restored,
+    single: changes && layout === "single",
+    autoExpand:
+      changes && !restored && (layout === "compact" || expandForContent),
     panelId: `side-panel:${session.key}`,
     store,
     dispatch,
@@ -108,14 +109,11 @@ export function useWorkspacePanel() {
   if (controller === undefined)
     throw new Error("WorkspacePanel requires its Provider.");
   const state = useStore(controller.store);
-  const changes = state.open && state.active === "changes";
-  const single = changes && controller.layout === "single";
-  const expand =
-    single ||
-    (changes && controller.layout === "compact" && !controller.restored);
   return {
     ...controller,
-    single,
-    state: expand ? { ...state, expanded: true } : state,
+    state:
+      controller.single || controller.autoExpand
+        ? { ...state, expanded: true }
+        : state,
   };
 }
