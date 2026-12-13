@@ -83,6 +83,34 @@ describe("interactive rebase tab", () => {
     expect(f.closed).toHaveBeenCalled();
   });
 
+  it("dismisses the menu before the untouched plan even if focus is still on the row", async () => {
+    const f = await fixture();
+    const row = f.screen.getByRole("option", { name: /wip/ });
+    await expect.element(row).toBeVisible();
+    const trigger = row.element();
+    await row.click({ button: "right" });
+    const menu = f.screen.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await expect.element(menu).not.toBeInTheDocument();
+    expect(f.closed).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(f.closed).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an edited plan open when Escape is pressed in the list", async () => {
+    const f = await fixture();
+    const row = f.screen.getByRole("option", { name: /wip/ });
+    await row.click({ button: "right" });
+    await f.screen.getByRole("menuitem", { name: /Drop/ }).click();
+    await expect.element(f.screen.getByRole("listbox")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(row).toMatchTextContent(/^drop/);
+    expect(f.closed).not.toHaveBeenCalled();
+  });
+
   it("restores edited rows and messages but only allows review when history changes", async () => {
     const key = crypto.randomUUID();
     const original = await fixture(repositoryOperation(), 0, key);
