@@ -33,7 +33,7 @@ export async function acquireServerLock(directory: string) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const lock = new DatabaseSync(join(directory, "server.lock"));
   try {
-    lock.exec("BEGIN EXCLUSIVE");
+    lock.exec("BEGIN IMMEDIATE");
     return lock;
   } catch (error) {
     lock.close();
