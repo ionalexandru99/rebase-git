@@ -5,11 +5,12 @@ import {
   type PlanStep,
   RepositoryOperationsApi,
 } from "#contracts/repository-operations/repository-operations.contract.ts";
+import type { GitCommandRunner } from "#server/adapters/local-git/git-commands.ts";
 import { createRebaseRepository, git } from "#tests-support/git.ts";
 import { openTestEnvironment } from "#tests-support/server.ts";
 
-async function fixture() {
-  const environment = await openTestEnvironment();
+async function fixture(wrap?: (runner: GitCommandRunner) => GitCommandRunner) {
+  const environment = await openTestEnvironment({ git: wrap });
   const directory = await createRebaseRepository(environment.home);
   const repositoryId = (await environment.remember(directory)).id;
   const service = environment.routes(RepositoryOperationsApi);
@@ -49,6 +50,23 @@ async function fixture() {
 }
 
 describe("Rebase with an edited plan", () => {
+  it("uses the reviewed base if the target branch advances after validation", async () => {
+    const f = await fixture((runner) => ({
+      ...runner,
+      run: async (command) => {
+        if (command.arguments[0] === "rebase")
+          await git(command.directory, "branch", "-f", "side", "merged");
+        return runner.run(command);
+      },
+    }));
+    const onto = { ref: "side", commit: await f.tip("side") };
+    await f.start(
+      [f.step("one", "pick"), f.step("file", "drop"), f.step("shared", "drop")],
+      onto,
+    );
+    expect(await f.tip("topic^")).toBe(onto.commit);
+  });
+
   it("rewords, squashes into one message and reorders without opening an editor", async () => {
     const f = await fixture();
     expect(

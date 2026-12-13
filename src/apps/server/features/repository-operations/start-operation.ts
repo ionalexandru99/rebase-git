@@ -208,7 +208,7 @@ export async function rebaseOnto(
       merges.length > 0 ? "--rebase-merges" : "--no-rebase-merges",
       stash ? "--autostash" : "--no-autostash",
       "--end-of-options",
-      revision,
+      todo === undefined ? revision : onto.commit,
     ],
     timeoutMilliseconds: 600_000,
   });
