@@ -1,22 +1,36 @@
+import { z } from "zod";
+import { ObjectId, RefName } from "#contracts/git/git-values.contract.ts";
 import type { RepositoryCommit } from "#contracts/repository-history/repository-history.contract.ts";
-import type {
-  PlanAction,
-  PlanStep,
+import {
+  type PlanAction,
+  type PlanStep,
+  RebaseStep,
 } from "#contracts/repository-operations/repository-operations.contract.ts";
+import {
+  RepositoryHead,
+  type RepositoryRefs,
+} from "#contracts/repository-refs/repository-refs.contract.ts";
 import type { RepositoryHistory } from "#web/features/repository-history/repository-history.ts";
 
-export interface RebasePlanTarget {
-  readonly ref: string | null;
-  readonly commit: string;
-  readonly from: boolean;
-}
+export const maximumPlanCommits = 1_000;
 
-export interface PlanRow {
-  readonly commit: string;
-  readonly subject: string;
-  readonly action: PlanAction;
-  readonly merge: boolean;
-}
+const PlanRow = RebaseStep.omit({ done: true }).extend({ merge: z.boolean() });
+export type PlanRow = Readonly<z.infer<typeof PlanRow>>;
+
+const RebasePlanTarget = z.object({
+  ref: RefName.nullable(),
+  commit: ObjectId,
+  from: z.boolean(),
+  draft: z
+    .object({
+      head: RepositoryHead,
+      onto: ObjectId,
+      rows: z.array(PlanRow).min(1).max(maximumPlanCommits).readonly(),
+      edits: z.record(ObjectId, z.string()),
+    })
+    .exactOptional(),
+});
+export type RebasePlanTarget = Readonly<z.infer<typeof RebasePlanTarget>>;
 
 export type PlanMessages = Readonly<Record<string, string | undefined>>;
 
@@ -31,19 +45,39 @@ export type LoadedPlan =
       readonly rows: readonly PlanRow[];
     };
 
-export const maximumPlanCommits = 1_000;
-
 export function isRebasePlanTarget(input: unknown): input is RebasePlanTarget {
-  return (
-    typeof input === "object" &&
-    input !== null &&
-    "commit" in input &&
-    typeof input.commit === "string" &&
-    "from" in input &&
-    typeof input.from === "boolean" &&
-    "ref" in input &&
-    (input.ref === null || typeof input.ref === "string")
-  );
+  return RebasePlanTarget.safeParse(input).success;
+}
+
+export function planMismatch(
+  target: RebasePlanTarget,
+  head: RepositoryHead,
+  refs: RepositoryRefs,
+) {
+  const original = target.draft?.head;
+  if (
+    original &&
+    (original.commit !== head.commit || original.branch !== head.branch)
+  )
+    return "HEAD changed. This plan is read-only.";
+  if (target.ref === null) return;
+  const matches = ({
+    name,
+    target: commit,
+  }: {
+    name: string;
+    target?: string | undefined;
+  }) => name === target.ref && commit === target.commit;
+  if (
+    !refs.branches.some(matches) &&
+    !refs.tags.some(matches) &&
+    !refs.remoteBranches.some(
+      (branch) =>
+        `${branch.remote}/${branch.name}` === target.ref &&
+        branch.target === target.commit,
+    )
+  )
+    return "The rebase target changed. This plan is read-only.";
 }
 
 export async function loadPlan(

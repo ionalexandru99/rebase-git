@@ -30,7 +30,9 @@ import { workspacePanelScope } from "#tests-support/workspace-panel.tsx";
 import { RebasePanel } from "#web/features/rebase/rebase-panel.tsx";
 import type { RebasePlanTarget } from "#web/features/rebase/rebase-plan.ts";
 import { PanelFeatureContext } from "#web/features/workspace-panel/api.ts";
+import { createWorkspacePanelStore } from "#web/features/workspace-panel/workspace-panel-store.ts";
 import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.tsx";
+import { useStore } from "#web/platform/store/use-store.ts";
 
 const main = historyOid(1);
 const engine = historyOid(2);
@@ -79,6 +81,45 @@ describe("interactive rebase tab", () => {
         }),
       );
     expect(f.closed).toHaveBeenCalled();
+  });
+
+  it("restores edited rows and messages but only allows review when history changes", async () => {
+    const key = crypto.randomUUID();
+    const original = await fixture(repositoryOperation(), 0, key);
+    await original.screen.getByRole("option", { name: /wip/ }).click();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}s");
+    await original.screen.getByLabelText("Message subject").fill("Combined");
+    await original.screen.getByLabelText("Message body").fill("Details");
+    await original.screen.unmount();
+
+    const restored = await fixture(repositoryOperation(), 0, key);
+    const options = restored.screen.getByRole("option");
+    await expect.element(options.nth(1)).toMatchTextContent(/squash.*wip/);
+    await options.nth(1).click();
+    await expect
+      .element(restored.screen.getByLabelText("Message subject"))
+      .toHaveValue("Combined");
+    await expect
+      .element(restored.screen.getByLabelText("Message body"))
+      .toHaveValue("Details");
+    await expect
+      .element(restored.screen.getByRole("button", { name: "Start rebase" }))
+      .toBeEnabled();
+    await restored.screen.unmount();
+
+    const stale = await fixture(repositoryOperation(), 1, key);
+    await expect
+      .element(stale.screen.getByRole("alert"))
+      .toMatchTextContent(/HEAD changed/);
+    await stale.screen.getByRole("option", { name: /Combined/ }).click();
+    await userEvent.keyboard("d{Control>}{Enter}{/Control}");
+    await expect
+      .element(stale.screen.getByLabelText("Message body"))
+      .toHaveAttribute("readonly");
+    await expect
+      .element(stale.screen.getByRole("button", { name: "Start rebase" }))
+      .toBeDisabled();
+    expect(stale.started).not.toHaveBeenCalled();
   });
 
   it("keeps the submitted plan and messages read-only until Git responds", async () => {
@@ -219,7 +260,11 @@ describe("interactive rebase tab", () => {
   });
 });
 
-async function fixture(operation = repositoryOperation(), extraCommits = 0) {
+async function fixture(
+  operation = repositoryOperation(),
+  extraCommits = 0,
+  key = crypto.randomUUID(),
+) {
   const head = historyOid(5 + extraCommits);
   const started = vi.fn<(command: StartOperation) => void | Promise<void>>();
   const closed = vi.fn();
@@ -275,23 +320,33 @@ async function fixture(operation = repositoryOperation(), extraCommits = 0) {
     }),
   );
   const target: RebasePlanTarget = { ref: "main", commit: main, from: false };
-  const screen = await render(
-    <RepositoryScopeProvider scope={repositoryScope()}>
+  const store = createWorkspacePanelStore(key);
+  if (!store.getSnapshot().tabs.length)
+    store.dispatch({ type: "open", kind: "rebase", input: target });
+  const scope = workspacePanelScope();
+  function Panel() {
+    const state = useStore(store);
+    return (
       <PanelFeatureContext.Provider
         value={{
-          scope: workspacePanelScope(),
+          scope,
           environment: undefined,
           active: true,
-          input: target,
+          input: state.inputs?.rebase,
           expanded: false,
           expand: () => {},
-          dispatch: () => {},
+          dispatch: store.dispatch,
         }}
       >
         <div style={{ height: 520, width: 440 }}>
           <RebasePanel history={history} onClose={closed} />
         </div>
       </PanelFeatureContext.Provider>
+    );
+  }
+  const screen = await render(
+    <RepositoryScopeProvider scope={repositoryScope()}>
+      <Panel />
     </RepositoryScopeProvider>,
     { environment: { requests } },
   );
