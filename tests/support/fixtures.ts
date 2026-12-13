@@ -28,9 +28,14 @@ import type { ChangeDiff } from "#contracts/repository-comparison/repository-com
 import type { ConflictDocument } from "#contracts/repository-conflicts/repository-conflicts.contract.ts";
 import type { RepositoryOperation } from "#contracts/repository-operations/repository-operations.contract.ts";
 import type {
+  BranchPulled,
   PullStash,
   RepositoryFetchStatus,
 } from "#contracts/repository-pull/repository-pull.contract.ts";
+import type {
+  PushDestination,
+  RemoteBranchUpdated,
+} from "#contracts/repository-push/repository-push.contract.ts";
 import type { ReflogEntry } from "#contracts/repository-reflog/repository-reflog.contract.ts";
 import type {
   BranchUpstream,
@@ -57,6 +62,7 @@ import type { RepositoryScope } from "#web/platform/query/repository-scope.tsx";
 
 export const repositoryId = "00000000-0000-4000-8000-000000000001";
 export const commitId = "a".repeat(40);
+export const remoteCommitId = "9c1e2f71".padEnd(40, "0");
 export const mainPath = "/repo";
 export const topicPath = "/repo/.worktrees/topic";
 
@@ -94,6 +100,41 @@ export function worktreeReview(
 
 export function mainAndTopicWorktrees(): RepositoryWorktree[] {
   return [worktree(mainPath, "main"), worktree(topicPath, "topic")];
+}
+
+export function remoteSyncRefs(
+  branch: string,
+  tracking?: { readonly ahead?: number; readonly behind?: number },
+): RepositoryRefs {
+  return repositoryRefs({
+    branches: [
+      {
+        name: branch,
+        target: commitId,
+        worktreePath: mainPath,
+        ...(tracking && { upstream: upstream("origin/main", tracking) }),
+      },
+    ],
+    remoteProviders: [
+      { remote: "fork", provider: "git" },
+      { remote: "origin", provider: "git" },
+    ],
+    remoteBranches: [
+      { remote: "origin", name: "main", target: remoteCommitId },
+    ],
+    worktrees: [worktree(mainPath, branch)],
+  });
+}
+
+export const branchUpToDate: BranchPulled = {
+  outcome: "UpToDate",
+  stashKept: false,
+};
+
+export function remoteBranchUpdated(
+  destination: PushDestination,
+): RemoteBranchUpdated {
+  return { destination, target: commitId };
 }
 
 export function branchScenarioRefs(): RepositoryRefs {
