@@ -105,9 +105,11 @@ function RemoveConfirmation({
       busy={busy ? "Removing" : undefined}
       onCancel={cancel}
       onConfirm={confirm}
-      title={`Remove ${row.name}?`}
+      title={`Remove ${row.worktree.path}?`}
     >
-      Its uncommitted changes will be deleted.
+      {changes === 0
+        ? "This deletes the folder, including any ignored files."
+        : "This deletes the folder, including uncommitted changes and ignored files."}
     </ConfirmNotice>
   );
 }

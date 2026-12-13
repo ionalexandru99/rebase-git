@@ -1,10 +1,6 @@
 import { IconCheck, IconLock, IconPlus, IconSearch } from "@tabler/icons-react";
 import { type KeyboardEvent, type MouseEvent, useId, useState } from "react";
-import {
-  ActionMenuItems,
-  keyAction,
-  runAction,
-} from "#web/components/ui/action-menu.tsx";
+import { ActionMenuItems } from "#web/components/ui/action-menu.tsx";
 import { Button } from "#web/components/ui/button.tsx";
 import {
   ContextMenu,
@@ -94,12 +90,7 @@ export function WorktreeList({
     else if (event.key === "Enter") activate(highlighted);
     else if (highlightedRow !== undefined && isContextMenuKey(event))
       openContextMenuAt(document.getElementById(elementId(highlighted)));
-    else if (
-      highlightedRow === undefined ||
-      query.length > 0 ||
-      !runAction(keyAction(actionsFor(highlightedRow), event.key))
-    )
-      return;
+    else return;
     event.preventDefault();
   };
   const selectRow = (event: MouseEvent<HTMLElement>) => {

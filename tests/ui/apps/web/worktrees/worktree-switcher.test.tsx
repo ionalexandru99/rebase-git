@@ -23,8 +23,27 @@ import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.ts
 
 const fixPath = "/repo/.worktrees/fix";
 const spikePath = "/repo/.worktrees/spike";
+const cleanPath = "/repo/.worktrees/clean";
 
 describe("worktree switcher", () => {
+  it("keeps Delete in search and lets the user cancel removing a clean worktree", async () => {
+    const { screen, removed } = await renderSwitcher();
+
+    await screen.getByRole("button", { name: "Worktree repo" }).click();
+    const search = screen.getByRole("combobox", { name: "Find worktree" });
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Delete}");
+    await expect.element(search).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.getByRole("menuitem", { name: "Remove…" }).click();
+    const dialog = screen.getByRole("alertdialog", {
+      name: `Remove ${cleanPath}?`,
+    });
+    await expect.element(dialog.getByText(/ignored files/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(removed).toEqual([]);
+  });
+
   it("switches from the keyboard and removes, unlocks or prunes from the list", async () => {
     const { screen, switched, removed, unlocked } = await renderSwitcher();
 
@@ -38,7 +57,7 @@ describe("worktree switcher", () => {
     });
     await screen.getByRole("menuitem", { name: "Remove…" }).click();
     await screen
-      .getByRole("alertdialog", { name: "Remove topic?" })
+      .getByRole("alertdialog", { name: `Remove ${topicPath}?` })
       .getByRole("button", { name: "Remove" })
       .click();
     await vi.waitFor(() =>
@@ -134,6 +153,7 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
         worktrees: [
           worktree(mainPath, "main"),
           worktree(topicPath, "topic"),
+          worktree(cleanPath, "clean"),
           { ...worktree(fixPath, "fix"), locked: "on the drive" },
           { ...worktree(spikePath, "spike"), missing: true },
         ],
@@ -146,6 +166,7 @@ async function renderSwitcher(counted: Promise<void> = Promise.resolve()) {
         worktrees: [
           { path: mainPath, unstaged: 0, staged: 0 },
           { path: topicPath, unstaged: 1, staged: 1 },
+          { path: cleanPath, unstaged: 0, staged: 0 },
           { path: fixPath, unstaged: 0, staged: 0 },
         ],
       };
