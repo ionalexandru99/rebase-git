@@ -83,14 +83,16 @@ describe("Rebase onto a target", () => {
     ).toBe("1");
   });
 
-  it("reports stashed changes that conflict when Git puts them back", async () => {
+  it("reports a completed rebase and keeps local edits that conflict on restore", async () => {
     const f = await fixture();
     await git(f.directory, "checkout", "merged");
     await writeFile(join(f.directory, "shared.txt"), "mine\n");
-    await expect(f.start({ stash: true })).rejects.toMatchObject({
-      reason: "GitRejected",
-      detail: expect.stringMatching(/resulted in conflicts/),
+    expect(await f.start({ stash: true })).toMatchObject({
+      outcome: "Rebased",
+      operation: { kind: "idle" },
+      stashKept: true,
     });
+    expect(await git(f.directory, "show", "stash@{0}:shared.txt")).toBe("mine");
     expect(
       await git(f.directory, "merge-base", "--is-ancestor", "main", "merged"),
     ).toBe("");

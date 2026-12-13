@@ -127,6 +127,7 @@ export const OperationStarted = z.object({
     "Stopped",
   ]),
   operation: RepositoryOperation,
+  stashKept: z.literal(true).exactOptional(),
 });
 export type OperationStarted = z.infer<typeof OperationStarted>;
 export const OperationFailure = z.object({

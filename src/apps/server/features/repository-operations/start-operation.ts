@@ -45,9 +45,9 @@ export async function startOperation(
         operation,
         true,
       );
-      if (autostashConflict !== undefined)
-        throw operationError("GitRejected", autostashConflict);
-      return started;
+      return autostashConflict === undefined
+        ? started
+        : { ...started, stashKept: true as const };
     }
     case "Revert":
       return revertCommits(git, coordination, command, operation);
