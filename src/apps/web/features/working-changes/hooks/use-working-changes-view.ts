@@ -142,18 +142,15 @@ export function useWorkingChangesView({
   const commit = async () => {
     const current = begin();
     if (current === undefined) return;
-    const amended = amend.on;
     const result = await actions.commit.run({
-      amend: amended,
+      amend: scope.amend,
       ...viewing(selection),
       revision: current.revision,
       message: commitMessage(draft.draft),
     });
     if (result._tag !== "Ok") return errorToast.failure("commit", result);
     discardUndo.clear();
-    draft.clear(
-      amended ? [draftKey, amendDraftKey(draftKey, current.head)] : [draftKey],
-    );
+    draft.clear();
     setAmend(amendOff);
   };
 

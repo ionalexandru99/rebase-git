@@ -1,7 +1,4 @@
-import {
-  createStoredStore,
-  useStoredStore,
-} from "#web/platform/store/stored-store.ts";
+import { useStoredStore } from "#web/platform/store/stored-store.ts";
 import { useStore } from "#web/platform/store/use-store.ts";
 
 export interface CommitDraft {
@@ -12,25 +9,15 @@ export interface CommitDraft {
 const emptyCommitDraft: CommitDraft = { subject: "", description: "" };
 
 export function useCommitDraft(key: string, message: string | undefined) {
-  const store = useStoredStore(draftStorageKey(key), decodeDraft);
+  const store = useStoredStore(`rebase:commit-draft:v1:${key}`, decodeDraft);
   const stored = useStore(store);
-  const clear = (keys: readonly string[]) => {
-    for (const cleared of keys)
-      if (cleared !== key)
-        createStoredStore(draftStorageKey(cleared), decodeDraft).set(null);
-    store.set(null);
-  };
   return {
     draft:
       stored ??
       (message === undefined ? emptyCommitDraft : draftFromMessage(message)),
     edit: (draft: CommitDraft) => store.set(draft),
-    clear,
+    clear: () => store.set(null),
   };
-}
-
-function draftStorageKey(key: string) {
-  return `rebase:commit-draft:v1:${key}`;
 }
 
 function decodeDraft(saved: unknown): CommitDraft | null {
