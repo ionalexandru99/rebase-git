@@ -5,15 +5,20 @@ export interface ChangeTreeRow<File extends { readonly path: string }> {
   readonly paths: readonly string[];
   readonly file?: File;
 }
+
+export function fileFilter(filter: string) {
+  const query = filter.toLowerCase();
+  return (path: string) => query === "" || path.toLowerCase().includes(query);
+}
+
 export function changeTreeRows<File extends { readonly path: string }>(
   files: readonly File[],
   tree: boolean,
   filter: string,
   collapsed: ReadonlySet<string>,
 ): readonly ChangeTreeRow<File>[] {
-  const visible = files.filter((file) =>
-    file.path.toLowerCase().includes(filter.toLowerCase()),
-  );
+  const matches = fileFilter(filter);
+  const visible = files.filter((file) => matches(file.path));
   if (!tree)
     return visible.map((file) => ({
       key: file.path,

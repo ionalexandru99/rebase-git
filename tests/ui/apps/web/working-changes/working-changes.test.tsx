@@ -421,6 +421,35 @@ describe("working changes", () => {
       });
     },
   );
+  it("discards only selected files matching the filter", async () => {
+    const f = await fixture(["src/write-status.ts"]);
+    const row = page.getByRole("button", {
+      name: `Unstaged ${path}`,
+      exact: true,
+    });
+    await row.click();
+    await page
+      .getByRole("button", {
+        name: "Unstaged src/write-status.ts",
+        exact: true,
+      })
+      .click({ modifiers: ["Control"] });
+    await page
+      .getByRole("textbox", { name: "Filter changed files" })
+      .fill("READ");
+
+    await row.click({ button: "right" });
+    await page
+      .getByRole("menuitem", { name: "Discard 1 file", exact: true })
+      .click();
+
+    await expect
+      .poll(() => f.mutations[0]?.selection)
+      .toEqual({
+        _tag: "Files",
+        paths: [path],
+      });
+  });
   it("restores the normal draft and reloads the amend message when HEAD changes", async () => {
     const f = await fixture();
     const subject = page.getByRole("textbox", { name: "Commit subject" });
