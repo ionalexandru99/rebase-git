@@ -244,13 +244,24 @@ export function useRefDeletion({
   };
 }
 
-export function deletionTitle(deletion: RefDeletion) {
-  if (deletion.kind === "tag") return `Delete tag ${deletion.name}?`;
-  const { branches } = deletion;
-  const [only] = branches;
-  return branches.length === 1 && only !== undefined
-    ? `Delete ${branchLabel(only)}?`
-    : `Delete ${branches.length} branches?`;
+export function deletionSummary(deletion: RefDeletion) {
+  const targets = deletion.kind === "tag" ? [deletion] : deletion.branches;
+  const rows = targets.map((target) => {
+    const destinations = [];
+    if (target.local !== undefined) destinations.push("Local");
+    if (target.remote !== undefined)
+      destinations.push(`On ${target.remote.remote}`);
+    return {
+      name: "name" in target ? target.name : branchLabel(target),
+      destinations,
+    };
+  });
+  const count = rows.reduce((total, row) => total + row.destinations.length, 0);
+  const title =
+    count === 1
+      ? `Delete 1 ${deletion.kind === "tag" ? "tag" : "branch ref"}?`
+      : `Delete ${count} ${deletion.kind} refs?`;
+  return { title, rows };
 }
 
 function branchLabel({
