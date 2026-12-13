@@ -118,7 +118,7 @@ export function createTerminalSessions(
       )
         return;
       finish(session);
-      ignoreClosed(session.process.kill);
+      ignoreClosed(() => session.process.kill());
     },
     attach: async function* (
       id: string,
@@ -166,7 +166,7 @@ export function createTerminalSessions(
     close: () => {
       for (const session of [...sessions.values()]) {
         sessions.delete(session.id);
-        ignoreClosed(session.process.kill);
+        ignoreClosed(() => session.process.kill());
       }
     },
   };

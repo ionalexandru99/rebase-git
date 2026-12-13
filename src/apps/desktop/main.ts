@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
@@ -8,12 +9,11 @@ import {
   ReleaseChannel,
 } from "#contracts/desktop-updates/desktop-updates.contract.ts";
 import {
-  type DesktopApplication,
-  type DesktopApplicationHost,
+  connectDesktop,
   type DesktopRenderer,
   type DesktopWindowOptions,
-  startDesktopApplication,
 } from "#desktop/app/desktop-application.ts";
+import { installDesktopRuntime } from "#desktop/app/desktop-runtime.ts";
 import { createApplicationUpdateSettingsStore } from "#desktop/features/application-updates/application-update-settings-store.ts";
 import {
   type ApplicationUpdater,
@@ -25,7 +25,6 @@ import {
   applicationUpdaterIpc,
   desktopApplicationIpc,
 } from "#desktop/ipc-channels.ts";
-import { startManagedEnvironmentServer } from "#desktop/platform/environment/environment-supervisor.ts";
 import {
   createTrustedIpcHandler,
   isExternalPullRequestLink,
@@ -34,7 +33,6 @@ import {
   type TrustedIpcHandler,
 } from "#desktop/platform/renderer-trust.ts";
 
-let desktopApplication: DesktopApplication | undefined;
 const desktopIconPath = fileURLToPath(
   new URL("./assets/icon.png", import.meta.url),
 );
@@ -42,23 +40,12 @@ const dockIconPath = fileURLToPath(
   new URL("./assets/icon-mac.png", import.meta.url),
 );
 
-app.on("activate", () => {
-  void desktopApplication?.activate().catch(reportStartupFailure);
-});
-
-app.on("before-quit", (event) => {
-  void desktopApplication?.beforeQuit(event).catch(reportStartupFailure);
-});
-
 app.on("window-all-closed", () => {
-  void desktopApplication?.windowAllClosed().catch(reportStartupFailure);
+  if (process.platform !== "darwin") app.quit();
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    const shutdown = desktopApplication?.stop() ?? Promise.resolve();
-    void shutdown.then(() => app.exit(0), reportStartupFailure);
-  });
+  process.once(signal, () => app.exit(0));
 }
 
 void start().catch(reportStartupFailure);
@@ -75,23 +62,26 @@ async function start() {
   })
     ? await createUpdater()
     : undefined;
-  const renderer = resolveRenderer(
-    process.argv,
-    import.meta.url,
-    app.isPackaged,
-  );
+  const runtime = app.isPackaged
+    ? join(process.resourcesPath, "runtime")
+    : fileURLToPath(new URL("../runtime", import.meta.url));
+  const launch = app.isPackaged
+    ? await installDesktopRuntime(homedir(), runtime, app.getVersion())
+    : { command: "node", arguments: [join(runtime, "runtime.js")] };
+  const renderer = resolveRenderer(process.argv, runtime, app.isPackaged);
   const trusted = createTrustedIpcHandler(renderer);
   if (applicationUpdater !== undefined) {
     registerApplicationUpdaterIpc(applicationUpdater, trusted);
   }
   registerRepositoryFilesystemIpc(trusted);
-  desktopApplication = await startDesktopApplication({
-    host: createHost(trusted, applicationUpdater !== undefined),
-    renderer,
-    startEnvironment: () =>
-      startManagedEnvironmentServer((error) =>
-        reportFailure("Rebase stopped", error),
-      ),
+  const activate = async () => {
+    const options = await connectDesktop(launch, renderer);
+    await openWindow(options, trusted, applicationUpdater !== undefined);
+  };
+  await activate();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0)
+      void activate().catch(reportStartupFailure);
   });
   void applicationUpdater?.start();
 }
@@ -117,18 +107,6 @@ async function createUpdater() {
 
 function getAutoUpdater(): AppUpdater {
   return electronUpdater.autoUpdater;
-}
-
-function createHost(
-  trusted: TrustedIpcHandler,
-  appUpdates: boolean,
-): DesktopApplicationHost {
-  return {
-    platform: process.platform,
-    hasOpenWindows: () => BrowserWindow.getAllWindows().length > 0,
-    openWindow: (options) => openWindow(options, trusted, appUpdates),
-    quit: () => app.quit(),
-  };
 }
 
 async function openWindow(
@@ -200,7 +178,7 @@ function preventUntrustedNavigation(
 
 function resolveRenderer(
   arguments_: readonly string[],
-  moduleUrl: string,
+  runtime: string,
   packaged: boolean,
 ): DesktopRenderer {
   const rendererUrl = arguments_
@@ -213,18 +191,14 @@ function resolveRenderer(
 
   return {
     type: "file",
-    path: fileURLToPath(new URL("./web/index.html", moduleUrl)),
+    path: join(runtime, "web", "index.html"),
   };
 }
 
 function reportStartupFailure(error: unknown) {
-  reportFailure("Rebase could not start", error);
-}
-
-function reportFailure(title: string, error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   process.exitCode = 1;
-  dialog.showErrorBox(title, message);
+  dialog.showErrorBox("Rebase could not start", message);
   app.quit();
 }
 

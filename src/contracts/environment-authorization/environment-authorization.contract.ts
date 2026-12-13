@@ -39,7 +39,18 @@ export type EnvironmentPairingExchanged = z.infer<
   typeof EnvironmentPairingExchanged
 >;
 
+const RepositoryPath = z.string().min(1).max(4096);
+export const LocalPairingRequest = z.discriminatedUnion("client", [
+  z.strictObject({ client: z.literal("desktop") }),
+  z.strictObject({
+    client: z.literal("browser"),
+    repositoryPath: RepositoryPath.optional(),
+  }),
+]);
+export type LocalPairingRequest = z.infer<typeof LocalPairingRequest>;
+
 export const EnvironmentBrowserSession = z.object({
+  repositoryPath: RepositoryPath.optional(),
   authorization: EnvironmentDeviceAuthorization,
 });
 export type EnvironmentBrowserSession = z.infer<

@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import {
   type ElectronApplication,
   _electron as electron,
@@ -9,7 +11,8 @@ import {
   test,
 } from "@playwright/test";
 import type { DesktopHostBridge } from "#contracts/desktop-host/desktop-host.contract.ts";
-import { createRepository } from "#tests-support/git.ts";
+import { stopServer } from "#server/cli/background-server.ts";
+import { createRepository, git } from "#tests-support/git.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
 import { runOnVirtualDisplay } from "#tests-support/virtual-display.ts";
 
@@ -73,9 +76,123 @@ test("opens, closes, and reopens a recent repository after restart", async () =>
       await restartedApplication.close();
     }
   } finally {
+    await stopServer(testHome);
     await removeTemporaryDirectory(testHome);
   }
 });
+
+const execute = promisify(execFile);
+
+async function cli(
+  env: Record<string, string>,
+  cwd: string,
+  ...args: string[]
+) {
+  const { stdout } = await execute(
+    process.execPath,
+    [resolve("src/apps/server/cli.ts"), ...args],
+    { env, cwd },
+  );
+  return stdout;
+}
+
+function pairingUrl(output: string) {
+  const url = output.match(/^Pairing URL: (\S+)$/m)?.[1];
+  if (!url) throw new Error(output);
+  return url;
+}
+
+test("shares live history and a running terminal between Electron and the CLI browser across desktop restarts", async ({
+  page,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), "rebase e2e șț "));
+  const repository = join(home, "my repo șț");
+  const env = await createTestEnvironment(home);
+  let application: ElectronApplication | undefined;
+  try {
+    await createRepository(repository);
+    application = await launchApplication(env);
+    const desktop = await connectedWindow(application);
+    await openRepository(desktop, "my repo șț");
+    await expect(desktop.getByRole("row", { name: /^initial,/ })).toBeVisible();
+    const opened = pairingUrl(await cli(env, repository));
+    expect((await page.goto(opened))?.status()).toBe(200);
+    await expect(page.getByRole("status")).toHaveText("Available");
+    await page.goto(pairingUrl(await cli(env, repository, ".")));
+    await expect(page.getByRole("row", { name: /^initial,/ })).toBeVisible();
+    const status = await cli(env, home, "status");
+    await git(repository, "commit", "--allow-empty", "-m", "shared change");
+    for (const client of [desktop, page]) {
+      await expect(
+        client.getByRole("row", { name: /^shared change,/ }),
+      ).toBeVisible();
+    }
+    await desktop.getByRole("button", { name: "Show terminal" }).click();
+    await expect(
+      desktop.getByRole("tab", { name: "Terminal 1" }),
+    ).toBeVisible();
+    await desktop.keyboard.type(
+      "echo $((30+7)) && read answer && echo $((answer+1))",
+    );
+    await desktop.keyboard.press("Enter");
+    await expect(
+      desktop.getByRole("region", { name: "Terminal" }),
+    ).toContainText("37");
+    await application.close();
+    application = undefined;
+    await page.getByRole("button", { name: "Show terminal" }).click();
+    const terminal = page.getByRole("region", { name: "Terminal" });
+    await expect(terminal).toContainText("37");
+    await page.keyboard.type("41");
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("42");
+    application = await launchApplication(env);
+    await connectedWindow(application);
+    expect(await cli(env, home, "status")).toBe(status);
+  } finally {
+    await application?.close();
+    await stopServer(home);
+    await removeTemporaryDirectory(home);
+  }
+});
+
+for (const order of ["CLI first", "simultaneous"] as const) {
+  test(`connects Electron and the browser to the same server (${order})`, async ({
+    page,
+  }) => {
+    const home = await mkdtemp(join(tmpdir(), "rebase startup "));
+    const env = await createTestEnvironment(home);
+    let application: ElectronApplication | undefined;
+    try {
+      const repo = join(home, "cold start");
+      await createRepository(repo);
+      const opening = cli(env, repo, ".");
+      const before =
+        order === "CLI first"
+          ? await opening.then(() => cli(env, home, "status"))
+          : undefined;
+      application = await launchApplication(env);
+      const url = pairingUrl(await opening);
+      await page.goto(url);
+      const desktop = await connectedWindow(application);
+      await expect(page.getByRole("row", { name: /^initial,/ })).toBeVisible();
+      const origin = await desktop.evaluate(
+        () => window.rebaseHost?.environmentOrigin,
+      );
+      expect(origin).toBe(new URL(url).origin);
+      const status = await cli(env, home, "status");
+      if (before) expect(status).toBe(before);
+      await page.close();
+      await application.close();
+      application = undefined;
+      expect(await cli(env, home, "status")).toBe(status);
+    } finally {
+      await application?.close();
+      await stopServer(home);
+      await removeTemporaryDirectory(home);
+    }
+  });
+}
 
 async function createTestEnvironment(testHome: string) {
   const environment = Object.fromEntries(
@@ -89,6 +206,9 @@ async function createTestEnvironment(testHome: string) {
     mkdir(applicationData, { recursive: true }),
     mkdir(localApplicationData, { recursive: true }),
   ]);
+  environment.BROWSER = "none";
+  if (process.platform === "linux") environment.LANG = "C.UTF-8";
+  environment.SHELL = "/bin/sh";
   environment.APPDATA = applicationData;
   environment.HOME = testHome;
   environment.LOCALAPPDATA = localApplicationData;

@@ -1,16 +1,17 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { build } from "esbuild";
-import { buildProcessMonitor } from "./build-process-monitor.ts";
+import { buildProcessMonitor } from "#packaging/build-process-monitor.ts";
 
 const packageMetadata = JSON.parse(await readFile("package.json", "utf8")) as {
   readonly version: string;
 };
 const outputDirectory = "src/apps/desktop/dist/package";
+const runtime = "src/apps/desktop/dist/runtime";
 const productVersion = process.env.RELEASE_VERSION ?? packageMetadata.version;
 const execute = promisify(execFile);
-const includesWeb = !process.argv.includes("--without-web");
 const packageManagerCommand =
   process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : "pnpm";
 const packageManagerArguments =
@@ -18,32 +19,32 @@ const packageManagerArguments =
     ? ["/d", "/c", "pnpm.cmd", "build:web"]
     : ["build:web"];
 
-if (includesWeb) {
-  await execute(packageManagerCommand, packageManagerArguments, {
-    env: { ...process.env, REBASE_PRODUCT_VERSION: productVersion },
-  });
-}
+await execute(packageManagerCommand, packageManagerArguments, {
+  env: { ...process.env, REBASE_PRODUCT_VERSION: productVersion },
+});
 
 const processMonitorKey = `${process.platform}-${process.env.TARGET_ARCH ?? process.arch}`;
 const processMonitor = await buildProcessMonitor(processMonitorKey);
+await rm(runtime, { force: true, recursive: true });
+await mkdir(runtime, { recursive: true });
 await rm(outputDirectory, { force: true, recursive: true });
 await mkdir(outputDirectory, { recursive: true });
 await Promise.all([
-  cp(
-    processMonitor,
-    `${outputDirectory}/process-monitor/${processMonitorKey}`,
-    { recursive: true },
-  ),
+  cp(processMonitor, `${runtime}/process-monitor/${processMonitorKey}`, {
+    recursive: true,
+  }),
   cp("src/apps/desktop/assets", `${outputDirectory}/assets`, {
     recursive: true,
   }),
-  cp(
-    "src/apps/server/persistence/migrations",
-    `${outputDirectory}/migrations`,
-    { recursive: true },
+  cp("src/apps/server/persistence/migrations", `${runtime}/migrations`, {
+    recursive: true,
+  }),
+  cp("src/apps/web/dist/web", `${runtime}/web`, { recursive: true }),
+  writeFile(
+    join(runtime, "package.json"),
+    JSON.stringify({ private: true, type: "module" }),
   ),
-  includesWeb &&
-    cp("src/apps/web/dist/web", `${outputDirectory}/web`, { recursive: true }),
+  copyTerminal(),
   build({
     banner: {
       js: 'import { createRequire as createNodeRequire } from "node:module"; const require = createNodeRequire(import.meta.url);',
@@ -55,14 +56,13 @@ await Promise.all([
       REBASE_PRODUCT_VERSION: JSON.stringify(productVersion),
     },
     entryPoints: {
-      "environment-process":
-        "src/apps/desktop/platform/environment/environment-process.ts",
-      main: "src/apps/desktop/main.ts",
+      "runtime/runtime": "src/apps/server/cli.ts",
+      "package/main": "src/apps/desktop/main.ts",
     },
     external: ["electron", "@lydell/node-pty"],
     format: "esm",
     minifySyntax: true,
-    outdir: outputDirectory,
+    outdir: "src/apps/desktop/dist",
     platform: "node",
     target: "node24",
   }),
@@ -78,3 +78,14 @@ await Promise.all([
     target: "node24",
   }),
 ]);
+
+async function copyTerminal() {
+  const terminal = dirname(await realpath("node_modules/@lydell/node-pty"));
+  for (const name of ["node-pty", `node-pty-${processMonitorKey}`]) {
+    await cp(
+      await realpath(join(terminal, name)),
+      join(runtime, "node_modules", "@lydell", name),
+      { recursive: true },
+    );
+  }
+}

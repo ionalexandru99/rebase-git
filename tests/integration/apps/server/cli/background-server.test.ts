@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -48,6 +48,42 @@ describe("rebase", () => {
       stdout: `Stopped Rebase (PID ${pid}).\n`,
     });
     await expect(runCli(home, ["status"])).resolves.toMatchObject({ code: 1 });
+  });
+
+  it("refuses a live incompatible server until an explicit stop", async () => {
+    const home = await mkdtemp(join(tmpdir(), "rebase versions "));
+    homes.add(home);
+    const started = await runCli(home, []);
+    expect(started.code, started.stderr).toBe(0);
+    const path = join(home, ".rebase", "runtime", "runtime.json");
+    const marker = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(path, JSON.stringify({ ...marker, protocol: 999 }));
+    const blocked = await runCli(home, []);
+    expect(blocked.code).toBe(1);
+    expect(blocked.stderr).toContain("rebase stop");
+    expect(processId((await runCli(home, ["status"])).stdout)).toBe(marker.pid);
+    expect((await runCli(home, ["stop"])).code).toBe(0);
+    expect((await runCli(home, [])).code).toBe(0);
+  });
+
+  it("recovers a stale marker after a crash and pairs simultaneous clients separately", async () => {
+    const home = await mkdtemp(join(tmpdir(), "rebase crash "));
+    homes.add(home);
+    const started = await runCli(home, []);
+    const origin = new URL(pairingUrl(started.stdout)).origin;
+    const pid = processId((await runCli(home, ["status"])).stdout);
+    process.kill(pid, "SIGKILL");
+    await expect
+      .poll(async () => (await runCli(home, ["status"])).code)
+      .toBe(1);
+    const clients = await Promise.all([runCli(home, []), runCli(home, [])]);
+    const urls = clients.map(({ stdout }) => pairingUrl(stdout));
+    expect(new Set(urls).size).toBe(2);
+    for (const url of urls) {
+      expect(new URL(url).origin).toBe(origin);
+      await exchangePairing(origin, url, "CLI");
+    }
+    expect(processId((await runCli(home, ["status"])).stdout)).not.toBe(pid);
   });
 
   it("leaves a server without a shutdown endpoint to the desktop app", async () => {

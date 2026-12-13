@@ -13,6 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { gt, valid } from "semver";
 import {
+  browserOrigin,
   type ServerLaunch,
   startServer,
   stopServer,
@@ -65,9 +66,10 @@ export async function updateInstallation(
   }
   await writeLauncher(home, versions, version);
   const stopped = await warnOnFailure("Could not stop the running server", () =>
-    stopServer(home),
+    stopServer(home, "update"),
   );
-  await removeVersionsExcept(versions, [basename(current), version]);
+  if (stopped !== undefined)
+    await removeVersionsExcept(versions, [basename(current), version]);
   process.stdout.write(`Updated Rebase to ${version}.\n`);
   if (stopped?.state === "desktop") {
     process.stdout.write(
@@ -80,7 +82,7 @@ export async function updateInstallation(
     startServer(home, versionLaunch(target)),
   );
   if (restarted !== undefined)
-    process.stdout.write(`Restarted Rebase at ${restarted.origin}\n`);
+    process.stdout.write(`Restarted Rebase at ${browserOrigin(restarted)}\n`);
 }
 
 async function warnOnFailure<A>(warning: string, action: () => Promise<A>) {

@@ -5,6 +5,7 @@ import {
 } from "#contracts/desktop-updates/desktop-updates.contract.ts";
 import {
   EnvironmentAccessFailure,
+  EnvironmentBrowserSession,
   type ExchangeEnvironmentPairing,
   environmentBrowserSessionPath,
 } from "#contracts/environment-authorization/environment-authorization.contract.ts";
@@ -37,7 +38,8 @@ export function createBrowserLocalEnvironmentSession(
 ): LocalEnvironmentSession {
   const bootstrap = resolveLocalEnvironmentBootstrap(window.location, host);
   let pairingMaterial = bootstrap.pairingMaterial;
-  return createLocalEnvironmentSession({
+  let initialRepositoryPath: string | undefined;
+  const session = createLocalEnvironmentSession({
     invalidation: lifetime.invalidation,
     onConnect: (credential) =>
       lifetime.onConnect?.({ origin: bootstrap.environmentOrigin, credential }),
@@ -50,10 +52,14 @@ export function createBrowserLocalEnvironmentSession(
           return { type: "bearer", value };
         }
         if (pairingMaterial !== undefined) {
-          await createBrowserSession(bootstrap.environmentOrigin, {
-            label: "Rebase browser",
-            pairingMaterial,
-          });
+          const paired = await createBrowserSession(
+            bootstrap.environmentOrigin,
+            {
+              label: "Rebase browser",
+              pairingMaterial,
+            },
+          );
+          initialRepositoryPath = paired.repositoryPath;
           pairingMaterial = undefined;
           window.history.replaceState(null, "", "/");
         }
@@ -67,6 +73,12 @@ export function createBrowserLocalEnvironmentSession(
         ),
     },
   });
+  return {
+    ...session,
+    get initialRepositoryPath() {
+      return initialRepositoryPath;
+    },
+  };
 }
 
 export function resolveLocalEnvironmentBootstrap(
@@ -91,8 +103,7 @@ async function createBrowserSession(
     method: "POST",
   }).catch(() => Promise.reject(unavailable));
   if (response.ok) {
-    await response.body?.cancel();
-    return;
+    return EnvironmentBrowserSession.parse(await response.json());
   }
   const failure = EnvironmentAccessFailure.safeParse(
     await response.json().catch(() => undefined),
