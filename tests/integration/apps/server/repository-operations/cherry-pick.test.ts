@@ -29,6 +29,25 @@ describe("Starting a cherry-pick", () => {
     expect(await readFile(join(directory, "r.txt"), "utf8")).toBe("5\n");
   });
 
+  it("rejects a missing parent before applying the first commit", async () => {
+    const { client, oids, directory } = await fixture();
+    const head = await git(directory, "rev-parse", "HEAD");
+
+    await expect(
+      client.start({
+        commits: [oids.mergeSide, oids.changeC],
+        mainline: 2,
+        result: "commit",
+      }),
+    ).rejects.toMatchObject({
+      _tag: "OperationFailed",
+      reason: "Incompatible",
+    });
+
+    expect(await git(directory, "rev-parse", "HEAD")).toBe(head);
+    expect(await git(directory, "status", "--porcelain")).toBe("");
+  });
+
   it("stages every picked change without committing", async () => {
     const { client, oids, directory } = await fixture();
     const head = await git(directory, "rev-parse", "HEAD");

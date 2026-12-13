@@ -29,9 +29,8 @@ export async function startCherryPick(
 ) {
   if ((await readCommit(git, directory, "HEAD")) !== expectedHead)
     throw operationError("Stale", "HEAD moved. Try again.");
-  const merges = (await readParentCounts(git, directory, commits)).filter(
-    (count) => count > 1,
-  );
+  const parentCounts = await readParentCounts(git, directory, commits);
+  const merges = parentCounts.filter((count) => count > 1);
   if (merges.length > 1)
     throw operationError(
       "Incompatible",
@@ -42,10 +41,14 @@ export async function startCherryPick(
       "Incompatible",
       "Choose a parent for the merge commit.",
     );
-  if (mainline !== null && merges.some((count) => mainline > count))
+  if (
+    mainline !== null &&
+    mainline > 1 &&
+    parentCounts.some((count) => mainline > count)
+  )
     throw operationError(
       "Incompatible",
-      `The merge commit has no parent ${mainline}.`,
+      `A selected commit has no parent ${mainline}.`,
     );
   if (result === "stage" && (await hasStagedChanges(git, directory)))
     throw operationError(
