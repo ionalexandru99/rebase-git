@@ -22,15 +22,12 @@ import {
   respond,
 } from "#tests-support/fake-requests.ts";
 import {
-  commitId,
   conflictedRebase,
   fetchStatus,
   pullStash,
+  remoteSyncRefs,
   repositoryId,
-  repositoryRefs,
   repositoryScope,
-  upstream,
-  worktree,
 } from "#tests-support/fixtures.ts";
 import { render } from "#tests-support/render.tsx";
 import { useOperation } from "#web/features/operation-recovery/use-operation.ts";
@@ -80,7 +77,9 @@ describe("repository pull", () => {
     const finished = Promise.withResolvers<void>();
     const requests = fakeRequests(
       idleOperation,
-      respond(RepositoryRefsApi.read, async () => refs(3)),
+      respond(RepositoryRefsApi.read, async () =>
+        remoteSyncRefs("main", { behind: 3 }),
+      ),
       respond(RepositoryPullApi.fetchStatus, async () => status),
       respond(RepositoryPullApi.fetch, () => fetched.promise),
       respond(RepositoryPullApi.pull, async (command) => {
@@ -129,7 +128,9 @@ describe("repository pull", () => {
     const pulled = Promise.withResolvers<typeof pulledCleanly>();
     const requests = fakeRequests(
       idleOperation,
-      respond(RepositoryRefsApi.read, async () => refs(1)),
+      respond(RepositoryRefsApi.read, async () =>
+        remoteSyncRefs("main", { behind: 1 }),
+      ),
       respond(RepositoryPullApi.fetchStatus, async () => status),
       respond(RepositoryPullApi.fetch, (_input, { progress }) => {
         progress?.({ percent: 60, largeFiles: false });
@@ -168,7 +169,9 @@ describe("repository pull", () => {
     let report: (update: CommandProgressUpdate) => void = () => {};
     const requests = fakeRequests(
       idleOperation,
-      respond(RepositoryRefsApi.read, async () => refs(1)),
+      respond(RepositoryRefsApi.read, async () =>
+        remoteSyncRefs("main", { behind: 1 }),
+      ),
       respond(RepositoryPullApi.fetchStatus, async () => status),
       respond(RepositoryPullApi.fetch, async () => status),
       respond(RepositoryPullApi.pull, (_input, { progress }) => {
@@ -207,7 +210,9 @@ describe("repository pull", () => {
     const merged = Promise.withResolvers<BranchPulled>();
     const requests = fakeRequests(
       idleOperation,
-      respond(RepositoryRefsApi.read, async () => refs(1, 1)),
+      respond(RepositoryRefsApi.read, async () =>
+        remoteSyncRefs("main", { ahead: 1, behind: 1 }),
+      ),
       respond(RepositoryPullApi.fetchStatus, async () => status),
       respond(RepositoryPullApi.fetch, async () => status),
       respond(RepositoryPullApi.pull, async (command) => {
@@ -403,7 +408,9 @@ async function fixture({
   const applied = vi.fn();
   const requests = fakeRequests(
     idleOperation,
-    respond(RepositoryRefsApi.read, async () => refs(0)),
+    respond(RepositoryRefsApi.read, async () =>
+      remoteSyncRefs("main", { behind: 0 }),
+    ),
     respond(RepositoryPullApi.fetchStatus, async () => status),
     respond(RepositoryPullApi.fetch, fetch),
     respond(RepositoryPullApi.pull, async (command) => {
@@ -432,21 +439,6 @@ async function fixture({
     switchWorktree: (worktreePath: string) => view.rerender(tree(worktreePath)),
     pull: () => page.getByRole("button", { name: "Pull" }).click(),
   };
-}
-
-function refs(behind: number, ahead = 0) {
-  return repositoryRefs({
-    branches: [
-      {
-        name: "main",
-        target: commitId,
-        worktreePath: "/repo",
-        upstream: upstream("origin/main", { ahead, behind }),
-      },
-    ],
-    remoteProviders: [{ remote: "origin", provider: "git" }],
-    worktrees: [worktree("/repo", "main")],
-  });
 }
 
 function OperationProbe() {

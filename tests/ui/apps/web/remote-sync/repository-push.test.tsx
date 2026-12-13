@@ -7,7 +7,7 @@ import {
   RepositoryPushApi,
 } from "#contracts/repository-push/repository-push.contract.ts";
 import {
-  type LocalBranch,
+  type RepositoryRefs,
   RepositoryRefsApi,
 } from "#contracts/repository-refs/repository-refs.contract.ts";
 import {
@@ -18,26 +18,21 @@ import {
 } from "#tests-support/fake-requests.ts";
 import {
   fetchStatus,
+  remoteCommitId,
+  remoteSyncRefs,
   repositoryId,
-  repositoryRefs,
   repositoryScope,
-  upstream,
-  worktree,
 } from "#tests-support/fixtures.ts";
 import { render } from "#tests-support/render.tsx";
 import { RemoteSync } from "#web/features/remote-sync/remote-sync.tsx";
 import type { RequestOptions } from "#web/platform/query/environment-context.tsx";
 import { RepositoryScopeProvider } from "#web/platform/query/repository-scope.tsx";
 
-const reviewed = "9c1e2f71".padEnd(40, "0");
+const divergedRefs = remoteSyncRefs("feature/444-push", {
+  ahead: 3,
+  behind: 2,
+});
 const scope = { repositoryId, worktreePath: "/repo" };
-
-function tracked(ahead: number, behind: number): LocalBranch {
-  return {
-    name: "feature/444-push",
-    upstream: upstream("origin/main", { ahead, behind }),
-  };
-}
 
 async function reviewForcePush() {
   const diverged = page.getByRole("button", {
@@ -60,7 +55,7 @@ function pendingPush(aborted: () => void = () => {}) {
 }
 
 async function fixture(
-  branch: LocalBranch,
+  refs: RepositoryRefs,
   respondTo: (
     command: PushBranch,
     options: RequestOptions,
@@ -70,17 +65,7 @@ async function fixture(
   const pulled = vi.fn<(branch: string) => void>();
   const requests = fakeRequests(
     idleOperation,
-    respond(RepositoryRefsApi.read, async () =>
-      repositoryRefs({
-        branches: [branch],
-        remoteProviders: [
-          { remote: "fork", provider: "git" },
-          { remote: "origin", provider: "git" },
-        ],
-        remoteBranches: [{ remote: "origin", name: "main", target: reviewed }],
-        worktrees: [worktree("/repo", branch.name)],
-      }),
-    ),
+    respond(RepositoryRefsApi.read, async () => refs),
     respond(RepositoryPullApi.fetchStatus, async () => fetchStatus()),
     respond(RepositoryPullApi.fetch, async () => fetchStatus()),
     respond(RepositoryPullApi.pull, async (command) => {
@@ -91,7 +76,7 @@ async function fixture(
       pushed(command);
       const failure = await respondTo(command, options);
       if (failure !== null) throw rejected(failure);
-      return { destination: command.destination, target: reviewed };
+      return { destination: command.destination, target: remoteCommitId };
     }),
   );
   const tree = (worktreePath: string, toolbar = true) => (
@@ -114,7 +99,7 @@ async function fixture(
 
 describe("repository push", () => {
   it("pushes a branch without an upstream to origin and tracks it", async () => {
-    const f = await fixture({ name: "spike" });
+    const f = await fixture(remoteSyncRefs("spike"));
 
     await page.getByRole("button", { name: "Push spike" }).click();
 
@@ -131,7 +116,7 @@ describe("repository push", () => {
   });
 
   it("asks before replacing a diverged branch and reports a moved remote without retrying", async () => {
-    const f = await fixture(tracked(3, 2), async () => ({
+    const f = await fixture(divergedRefs, async () => ({
       _tag: "PushRejected",
       reason: "LeaseRejected",
       detail: "The remote branch moved after you reviewed it.",
@@ -160,17 +145,20 @@ describe("repository push", () => {
     expect(f.pushed).toHaveBeenCalledWith(
       expect.objectContaining({
         destination: { remote: "origin", branch: "main" },
-        mode: { _tag: "ForceWithLease", expectedOid: reviewed },
+        mode: { _tag: "ForceWithLease", expectedOid: remoteCommitId },
       }),
     );
   });
 
   it("offers Pull when the remote has commits the branch doesn't have", async () => {
-    const f = await fixture(tracked(1, 0), async () => ({
-      _tag: "PushRejected",
-      reason: "NonFastForward",
-      detail: "Updates were rejected because the remote contains work.",
-    }));
+    const f = await fixture(
+      remoteSyncRefs("feature/444-push", { ahead: 1 }),
+      async () => ({
+        _tag: "PushRejected",
+        reason: "NonFastForward",
+        detail: "Updates were rejected because the remote contains work.",
+      }),
+    );
 
     await page
       .getByRole("button", {
@@ -186,7 +174,7 @@ describe("repository push", () => {
   });
 
   it("offers no Pull when a branch without an upstream is rejected", async () => {
-    await fixture({ name: "spike" }, async () => ({
+    await fixture(remoteSyncRefs("spike"), async () => ({
       _tag: "PushRejected",
       reason: "NonFastForward",
       detail: "Updates were rejected because the remote contains work.",
@@ -207,7 +195,7 @@ describe("repository push", () => {
   });
 
   it("pushes while the browser reports that it is offline", async () => {
-    const f = await fixture({ name: "spike" });
+    const f = await fixture(remoteSyncRefs("spike"));
     window.dispatchEvent(new Event("offline"));
     try {
       await page.getByRole("button", { name: "Push spike" }).click();
@@ -219,7 +207,7 @@ describe("repository push", () => {
   });
 
   it("cancels a running push from its notification without reporting a failure", async () => {
-    await fixture({ name: "spike" }, pendingPush());
+    await fixture(remoteSyncRefs("spike"), pendingPush());
     const progress = page.getByRole("dialog", { name: "Pushing" });
 
     await page.getByRole("button", { name: "Push spike" }).click();
@@ -237,7 +225,7 @@ describe("repository push", () => {
 
   it("keeps a running force push in its card across worktree changes and stops it from there", async () => {
     const aborted = vi.fn();
-    const f = await fixture(tracked(3, 2), pendingPush(aborted));
+    const f = await fixture(divergedRefs, pendingPush(aborted));
     const confirmation = await reviewForcePush();
     const progress = confirmation.getByRole("button", {
       name: "Force pushing",
@@ -263,7 +251,7 @@ describe("repository push", () => {
 
   it("keeps a running push when the graph toolbar closes", async () => {
     const aborted = vi.fn();
-    const f = await fixture({ name: "spike" }, pendingPush(aborted));
+    const f = await fixture(remoteSyncRefs("spike"), pendingPush(aborted));
     const pushButton = page.getByRole("button", { name: "Push spike" });
     const progress = page.getByRole("dialog", { name: "Pushing" });
 
