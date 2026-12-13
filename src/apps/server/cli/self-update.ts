@@ -18,7 +18,7 @@ import {
   startServer,
   stopServer,
 } from "#server/cli/background-server.ts";
-import { errorMessage } from "#server/error-inspection.ts";
+import { errorMessage, isFileSystemError } from "#server/error-inspection.ts";
 import {
   installedVersionDirectory,
   latestVersion,
@@ -116,9 +116,30 @@ async function installRelease(versions: string, version: string) {
     await execute(tarCommand(), ["-xf", name], { cwd: staging });
     await rm(join(staging, name));
     await verifyExecutable(staging);
-    await rename(staging, join(versions, version));
-  } finally {
-    await rm(staging, { force: true, recursive: true });
+    await moveVerifiedRelease(staging, join(versions, version));
+  } catch (error) {
+    await rm(staging, { force: true, recursive: true, maxRetries: 5 }).catch(
+      () => undefined,
+    );
+    throw error;
+  }
+}
+
+async function moveVerifiedRelease(staging: string, target: string) {
+  const deadline = performance.now() + 5_000;
+  while (true) {
+    try {
+      await rename(staging, target);
+      return;
+    } catch (error) {
+      if (
+        !windows ||
+        !isFileSystemError(error) ||
+        !["EBUSY", "EPERM", "EACCES"].includes(error.code ?? "") ||
+        performance.now() >= deadline
+      )
+        throw error;
+    }
   }
 }
 
