@@ -18,11 +18,14 @@ import {
   type PlanMessages,
   type PlanRow,
   planCount,
+  planMismatch,
   planProblem,
   planSteps,
   type RebasePlanTarget,
   setAction,
 } from "#web/features/rebase/rebase-plan.ts";
+import { useScopedRepositoryRefs } from "#web/features/refs/repository-refs.ts";
+import { usePanelFeature } from "#web/features/workspace-panel/api.ts";
 import { useEnvironmentQueries } from "#web/platform/query/environment-query.ts";
 import type { RepositoryScope } from "#web/platform/query/repository-scope.tsx";
 
@@ -39,19 +42,23 @@ export function PlanEditor({
   readonly target: RebasePlanTarget;
   readonly close: () => void;
 }) {
-  const [loaded, setLoaded] = useState<LoadedPlan>({ _tag: "Loading" });
-  const [rows, setRows] = useState<readonly PlanRow[]>([]);
+  const feature = usePanelFeature();
+  const { refs, restored } = useScopedRepositoryRefs();
+  const [initial, setInitial] = useState<LoadedPlan>({ _tag: "Loading" });
+  const loaded: LoadedPlan = target.draft
+    ? { _tag: "Ready", ...target.draft }
+    : initial;
+  const rows = loaded._tag === "Ready" ? loaded.rows : [];
   const [selected, setSelected] = useState(0);
-  const [edits, setEdits] = useState<PlanMessages>({});
+  const edits = target.draft?.edits ?? {};
   const subject = useRef<HTMLInputElement>(null);
   const changed = useChangedFileCount(true);
   const command = useRebaseStart();
   useEffect(() => {
+    if (target.draft) return;
     let live = true;
     void loadPlan(history, head.commit, target).then((result) => {
-      if (!live) return;
-      setLoaded(result);
-      if (result._tag === "Ready") setRows(result.rows);
+      if (live) setInitial(result);
     });
     return () => {
       live = false;
@@ -63,20 +70,38 @@ export function PlanEditor({
   const ownerCommit = owner === undefined ? undefined : rows[owner]?.commit;
   const message =
     ownerCommit === undefined ? undefined : messages.values[ownerCommit];
-  const problem = planProblem(rows, messages.values);
+  const mismatch = refs && planMismatch(target, head, refs);
+  const problem = mismatch
+    ? { text: mismatch, index: undefined }
+    : planProblem(rows, messages.values);
+  const readOnly = command.submittingPlan || mismatch !== undefined;
   const status =
-    head.branch === undefined
-      ? "Detached HEAD"
-      : (command.blocked ??
-        (messages.loading
-          ? "Loading messages…"
-          : changed === undefined
-            ? "Checking changes…"
-            : undefined));
+    restored || !refs
+      ? "Checking history…"
+      : head.branch === undefined
+        ? "Detached HEAD"
+        : (command.blocked ??
+          (messages.loading
+            ? "Loading messages…"
+            : changed === undefined
+              ? "Checking changes…"
+              : undefined));
   const select = (index: number) =>
     setSelected(Math.max(0, Math.min(rows.length - 1, index)));
+  const save = (next: readonly PlanRow[], messages = edits) => {
+    if (loaded._tag !== "Ready" || readOnly) return;
+    feature?.dispatch({
+      type: "input",
+      kind: "rebase",
+      input: {
+        ...target,
+        draft: { head, onto: loaded.onto, rows: next, edits: messages },
+      },
+    });
+  };
   const editMessage = (next: string) => {
-    if (ownerCommit !== undefined) setEdits({ ...edits, [ownerCommit]: next });
+    if (ownerCommit !== undefined)
+      save(rows, { ...edits, [ownerCommit]: next });
   };
   const start = async () => {
     if (loaded._tag !== "Ready" || status !== undefined || problem) return;
@@ -133,14 +158,16 @@ export function PlanEditor({
             edits[commit] === undefined ? [] : [[commit, text?.split("\n")[0]]],
           ),
         )}
-        disabled={command.running}
+        disabled={command.running || readOnly}
         select={select}
         move={(from, to) => {
           const next = moveRow(rows, from, to);
-          setRows(next);
-          if (next !== rows) select(to);
+          if (next !== rows) {
+            save(next);
+            select(to);
+          }
         }}
-        apply={(index, action) => setRows(setAction(rows, index, action))}
+        apply={(index, action) => save(setAction(rows, index, action))}
         openMessage={() => subject.current?.focus()}
       />
       {ownerCommit === undefined ? null : (
@@ -152,7 +179,7 @@ export function PlanEditor({
             ref={subject}
             aria-label="Message subject"
             value={messageSubject}
-            readOnly={command.submittingPlan}
+            readOnly={readOnly}
             disabled={message === undefined}
             maxLength={2000}
             onChange={(event) =>
@@ -163,7 +190,7 @@ export function PlanEditor({
             aria-label="Message body"
             className="h-24 w-full resize-none rounded-control border border-input bg-field p-2 text-control text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             value={messageBody.join("\n").replace(/^\n/, "")}
-            readOnly={command.submittingPlan}
+            readOnly={readOnly}
             disabled={message === undefined}
             maxLength={28000}
             onChange={(event) =>
