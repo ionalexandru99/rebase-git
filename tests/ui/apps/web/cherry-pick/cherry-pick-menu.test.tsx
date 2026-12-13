@@ -159,6 +159,26 @@ describe("cherry-pick from the graph menu", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("disables the second parent when another selected commit has only one", async () => {
+    const { screen, row } = await fixture(mergeHistory());
+    await row(0).click();
+    await userEvent.keyboard("{Control>}");
+    await row(1).click();
+    await userEvent.keyboard("{/Control}");
+    await row(0).click({ button: "right" });
+
+    await screen
+      .getByRole("menuitem", { name: "Cherry-pick 2 commits" })
+      .click();
+    await screen.getByRole("menuitem", { name: "Commit", exact: true }).click();
+
+    const second = screen.getByRole("menuitem", { name: /Commit 2/ });
+    await expect.element(second).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(second)
+      .toMatchTextContent("Only the merge has parent 2");
+  });
+
   it("asks for the merge parent and keeps staging off while changes are staged", async () => {
     const { screen, start, row } = await fixture(mergeHistory(), {
       staged: true,

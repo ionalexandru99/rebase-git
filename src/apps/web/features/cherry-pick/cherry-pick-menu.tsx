@@ -262,6 +262,11 @@ function ResultItem({
             merge={merge.oid}
             parent={parent}
             subject={plan.parents.find(({ oid }) => oid === parent)?.subject}
+            reason={
+              index > 0 && plan.commits.length > 1
+                ? `Only the merge has parent ${index + 1}`
+                : undefined
+            }
             repository={repository}
             onClick={() => run(index + 1)}
           />
@@ -275,38 +280,43 @@ function ParentItem({
   merge,
   parent,
   subject,
+  reason,
   repository,
   onClick,
 }: {
   readonly merge: string;
   readonly parent: string;
   readonly subject: string | undefined;
+  readonly reason: string | undefined;
   readonly repository: RepositoryScope;
   readonly onClick: () => void;
 }) {
   const inspection = useEnvironmentQuery(
     CommitInspectionApi.inspect,
-    {
-      repositoryId: repository.repositoryId,
-      worktreePath: repository.worktreePath,
-      oid: merge,
-      parentOid: parent,
-    },
+    reason === undefined
+      ? {
+          repositoryId: repository.repositoryId,
+          worktreePath: repository.worktreePath,
+          oid: merge,
+          parentOid: parent,
+        }
+      : skipToken,
     { changes: "none" },
   );
   const files = inspection.data?.files;
   return (
-    <ContextMenuItem onClick={onClick}>
+    <ContextMenuItem disabled={reason !== undefined} onClick={onClick}>
       <span className="shrink-0 font-mono text-meta text-muted-foreground">
         {parent.slice(0, 7)}
       </span>
       <span className="min-w-0 flex-1 truncate">{subject}</span>
       <span className="shrink-0 text-meta text-muted-foreground">
-        {files === undefined
-          ? ""
-          : files.length === 1
-            ? files[0]?.path.split("/").at(-1)
-            : `${files.length} files`}
+        {reason ??
+          (files === undefined
+            ? ""
+            : files.length === 1
+              ? files[0]?.path.split("/").at(-1)
+              : `${files.length} files`)}
       </span>
     </ContextMenuItem>
   );
