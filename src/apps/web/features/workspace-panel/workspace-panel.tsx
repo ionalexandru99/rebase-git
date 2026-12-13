@@ -12,8 +12,10 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "#web/components/ui/resizable.tsx";
-import { WorkspacePanelTabs } from "#web/features/workspace-panel/components/workspace-panel-tabs.tsx";
-import type { WorkspacePanelKind } from "#web/features/workspace-panel/workspace-panel-definitions.ts";
+import {
+  WorkspacePanelTabs,
+  type WorkspacePanelTabsProps,
+} from "#web/features/workspace-panel/components/workspace-panel-tabs.tsx";
 import {
   useWorkspacePanel,
   WorkspacePanelProvider,
@@ -214,13 +216,7 @@ function Main({
   );
 }
 
-function Pane({
-  contents,
-  uncommitted,
-}: {
-  readonly contents?: Partial<Record<WorkspacePanelKind, ReactNode>>;
-  readonly uncommitted?: boolean;
-}) {
+function Pane(props: WorkspacePanelTabsProps) {
   const { state, panelId } = useWorkspacePanel();
   if (!state.open) return null;
   return (
@@ -241,7 +237,7 @@ function Pane({
           aria-label="Side panel"
           className="h-full min-h-0 border-border border-l"
         >
-          <WorkspacePanelTabs contents={contents} uncommitted={uncommitted} />
+          <WorkspacePanelTabs {...props} />
         </aside>
       </ResizablePanel>
     </>

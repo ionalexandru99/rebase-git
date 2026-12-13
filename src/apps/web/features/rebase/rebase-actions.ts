@@ -59,13 +59,18 @@ export function useRebaseStart() {
       );
     return result.value;
   };
-  return { ...command, run };
+  return {
+    ...command,
+    run,
+    submittingPlan:
+      command.pending?._tag === "Rebase" && command.pending.plan !== undefined,
+  };
 }
 
 export function useRebaseActions(
   history: Pick<RepositoryHistory, "ask"> | undefined,
   openPlan?: (target: RebasePlanTarget) => void,
-): RebaseActions {
+) {
   const scope = useRepositoryScope();
   const { refs } = useScopedRepositoryRefs();
   const command = useRebaseStart();
@@ -207,7 +212,7 @@ export function useRebaseActions(
       : planned.moving;
   };
 
-  return { actionFor, inspect, moving };
+  return { actionFor, inspect, moving, submittingPlan: command.submittingPlan };
 }
 
 export function useChangedFileCount(enabled: boolean) {

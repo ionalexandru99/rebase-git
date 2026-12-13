@@ -208,6 +208,7 @@ function Workspace({
               )}
             </WorkspacePanel.Main>
             <WorkspacePanel.Pane
+              lockedTab={rebase.submittingPlan ? "rebase" : undefined}
               uncommitted={uncommitted !== undefined}
               contents={{
                 history: (

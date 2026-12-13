@@ -152,6 +152,7 @@ export function PlanEditor({
             ref={subject}
             aria-label="Message subject"
             value={messageSubject}
+            readOnly={command.submittingPlan}
             disabled={message === undefined}
             maxLength={2000}
             onChange={(event) =>
@@ -162,6 +163,7 @@ export function PlanEditor({
             aria-label="Message body"
             className="h-24 w-full resize-none rounded-control border border-input bg-field p-2 text-control text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             value={messageBody.join("\n").replace(/^\n/, "")}
+            readOnly={command.submittingPlan}
             disabled={message === undefined}
             maxLength={28000}
             onChange={(event) =>
@@ -180,15 +182,20 @@ export function PlanEditor({
             {problem.text}
           </p>
         )}
-        <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
+        <span
+          role="status"
+          className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
+        >
           {status ??
             ((changed ?? 0) > 0
               ? `Stashes ${changed} ${changed === 1 ? "file" : "files"}`
               : null)}
         </span>
-        <Button size="xs" variant="ghost" onClick={close}>
-          Cancel
-        </Button>
+        {command.submittingPlan ? null : (
+          <Button size="xs" variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+        )}
         <Button
           size="xs"
           disabled={status !== undefined || problem !== undefined}

@@ -142,7 +142,8 @@ export function PlanList({
                 onDragStart={() => setDragging(index)}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={() => {
-                  if (dragging !== undefined) move(dragging, index);
+                  if (!disabled && dragging !== undefined)
+                    move(dragging, index);
                   setDragging(undefined);
                 }}
                 className={cn(
