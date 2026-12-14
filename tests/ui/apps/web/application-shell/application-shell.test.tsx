@@ -24,7 +24,7 @@ import {
   repositoryScope,
 } from "#tests-support/fixtures.ts";
 import { storeHistory } from "#tests-support/history.ts";
-import { render } from "#tests-support/render.tsx";
+import { pairingSession, render } from "#tests-support/render.tsx";
 import type { LocalEnvironmentSession } from "#web/app/environment/local-environment-session.ts";
 import { ApplicationShell } from "#web/app/shell/application-shell.tsx";
 import { RepositoryWorkspace } from "#web/app/workspace/repository-workspace.tsx";
@@ -218,6 +218,19 @@ describe("application shell", () => {
       .toBeDisabled();
   });
 
+  it.each(["ExpiredPairing", "PairingAlreadyUsed", "InvalidPairing"] as const)(
+    "offers a fresh link for %s",
+    async (failure) => {
+      await renderShell(pairingSession(failure));
+
+      await expect
+        .element(page.getByRole("main").getByRole("status"))
+        .toHaveTextContent(
+          "Run “rebase open” for a new pairing link. It reuses the local server or starts one if needed.",
+        );
+    },
+  );
+
   it("hides remembered repositories when the device must pair again", async () => {
     const connected = await connectedSession();
     await render(
@@ -390,13 +403,13 @@ async function chooseFolder(name: string) {
   return picker;
 }
 
-async function renderShell() {
+async function renderShell(session = pairingSession()) {
   return render(
     <ApplicationShell
       desktopUpdates={undefined}
       productVersion="0.0.2-test"
       repositoryFilesystem={undefined}
-      session={pairingRequiredSession()}
+      session={session}
     />,
   );
 }
@@ -411,17 +424,6 @@ async function renderRepositoryWorkspace() {
       </RepositoryScopeProvider>
     </div>,
   );
-}
-
-function pairingRequiredSession(): LocalEnvironmentSession {
-  const sessionState = { _tag: "PairingRequired" } as const;
-  const unsubscribe = () => undefined;
-  return {
-    getSnapshot: () => sessionState,
-    start: () => undefined,
-    stop: () => undefined,
-    subscribe: () => unsubscribe,
-  };
 }
 
 async function connectedSession(

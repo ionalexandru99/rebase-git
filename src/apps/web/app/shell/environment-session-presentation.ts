@@ -59,10 +59,15 @@ function authorizationFailureDetail(
     { readonly _tag: "AuthorizationFailed" }
   >,
 ) {
-  const originFailure =
-    state.failure.failure._tag === "InvalidHost" ||
-    state.failure.failure._tag === "InvalidOrigin";
-  return originFailure
-    ? "Open the exact pairing URL printed by the local Rebase process."
-    : "Restart Rebase and open the new pairing URL it prints.";
+  switch (state.failure.failure._tag) {
+    case "InvalidHost":
+    case "InvalidOrigin":
+      return "Open the exact pairing URL printed by the local Rebase process.";
+    case "ExpiredPairing":
+    case "PairingAlreadyUsed":
+    case "InvalidPairing":
+      return "Run “rebase open” for a new pairing link. It reuses the local server or starts one if needed.";
+    default:
+      return "Restart Rebase and open the new pairing URL it prints.";
+  }
 }

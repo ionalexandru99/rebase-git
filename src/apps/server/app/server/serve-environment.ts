@@ -17,6 +17,7 @@ import { productVersion } from "#server/app/runtime/product-version.ts";
 import {
   acquireRuntimeMarker,
   acquireServerLock,
+  type RuntimeMarker,
 } from "#server/app/runtime/runtime-marker.ts";
 import { verifyGitVersion } from "#server/app/runtime/runtime-requirements.ts";
 import {
@@ -145,8 +146,6 @@ export function serveEnvironment(
     const environment = await readCurrentEnvironment(dependencies.context);
     const useAutomaticPort = options.port === undefined || options.port === 0;
     const controlToken = randomBytes(32).toString("base64url");
-    let marker: { readonly close: () => Promise<void> } | undefined;
-    scope.defer(() => marker?.close());
     const listener = scope.use(
       await acquireEnvironmentListener({
         authorization: dependencies.authorization,
@@ -175,9 +174,8 @@ export function serveEnvironment(
       await claimAutomaticPort(dependencies.context, listener.port);
     }
 
-    marker = await acquireRuntimeMarker(
+    await dependencies.publishRuntimeMarker(
       runtimeMarker(listener, controlToken),
-      dependencies.paths.runtimeMarker,
     );
     return {
       environmentId: environment.id,
@@ -197,6 +195,8 @@ export function acquireEnvironment(home: string, runner: GitCommandRunner) {
     );
     const git = lfs.git;
     const paths = environmentPaths(join(home, ".rebase"));
+    let marker: Awaited<ReturnType<typeof acquireRuntimeMarker>> | undefined;
+    scope.defer(() => marker?.close());
     const context = scope.use(await acquireEnvironmentContext(paths));
     const catalog = createRepositoryCatalog(context, git);
     const events = createEnvironmentEventPublisher();
@@ -258,6 +258,9 @@ export function acquireEnvironment(home: string, runner: GitCommandRunner) {
       monitor,
       paths,
       progress: createCommandProgress(),
+      publishRuntimeMarker: async (runtime: RuntimeMarker) => {
+        marker = await acquireRuntimeMarker(runtime, paths.runtimeMarker);
+      },
       terminals,
       watcher,
     };
