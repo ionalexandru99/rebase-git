@@ -1,16 +1,20 @@
+import { IconAlertTriangle, IconCopy, IconX } from "@tabler/icons-react";
 import { lazy, Suspense, useState } from "react";
-import { Button } from "#web/components/ui/button.tsx";
+import { Button, buttonVariants } from "#web/components/ui/button.tsx";
 import { IconSwitch } from "#web/components/ui/icon-switch.tsx";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "#web/components/ui/resizable.tsx";
+import { CopyPill } from "#web/features/clipboard/copy-pill.tsx";
 import { DiffWorkerPool } from "#web/features/file-diff/diff-worker-pool.tsx";
 import {
   LargeFilesNotice,
   useLargeFiles,
 } from "#web/features/large-files/large-files.tsx";
+import { NoticeCard } from "#web/features/notifications/notice-card.tsx";
+import { PersistentNotification } from "#web/features/notifications/persistent-notification.tsx";
 import { OperationHeader } from "#web/features/operation-recovery/operation-controls.tsx";
 import { ChangeFileTree } from "#web/features/working-changes/components/change-file-tree.tsx";
 import { CommitEditor } from "#web/features/working-changes/components/commit-editor.tsx";
@@ -19,6 +23,7 @@ import { viewedChange } from "#web/features/working-changes/hooks/use-change-sel
 import {
   useWorkingChangesView,
   type WorkingChangesTarget,
+  type WorkingChangesView,
 } from "#web/features/working-changes/hooks/use-working-changes-view.ts";
 import { IgnoreConfirmation } from "#web/features/working-changes/ignore-paths.tsx";
 import { isShowChangeInput } from "#web/features/working-changes/show-change.ts";
@@ -60,6 +65,9 @@ export function WorkingChanges({
       aria-busy={view.busy}
     >
       <OperationHeader scope={target} />
+      {view.active && view.amendNotice && (
+        <AmendNotice key={view.amendNotice.head} {...view.amendNotice} />
+      )}
       {largeFiles.missing ? <LargeFilesNotice /> : null}
       {view.error ? (
         <div
@@ -178,6 +186,53 @@ export function WorkingChanges({
         </ResizablePanel>
       </ResizablePanelGroup>
     </section>
+  );
+}
+
+function AmendNotice({
+  title,
+  head,
+  message,
+  dismiss,
+}: NonNullable<WorkingChangesView["amendNotice"]>) {
+  return (
+    <PersistentNotification>
+      <div className="px-3 py-2.5" role="alert">
+        <NoticeCard
+          icon={
+            <IconAlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-warning"
+            />
+          }
+          heading={<h2 className="text-control font-medium">{title}</h2>}
+          body={
+            <p className="mt-1 text-body text-muted-foreground">
+              Your draft for <code>{head.slice(0, 8)}</code> is saved.
+            </p>
+          }
+          dismiss={
+            <Button
+              aria-label="Dismiss notification"
+              size="icon-xs"
+              variant="ghost"
+              onClick={dismiss}
+            >
+              <IconX />
+            </Button>
+          }
+          actions={
+            <CopyPill
+              value={message}
+              label="draft"
+              className={buttonVariants({ variant: "outline", size: "xs" })}
+            >
+              <IconCopy /> Copy draft
+            </CopyPill>
+          }
+        />
+      </div>
+    </PersistentNotification>
   );
 }
 

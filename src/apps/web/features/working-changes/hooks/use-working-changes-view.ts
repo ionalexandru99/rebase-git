@@ -7,7 +7,10 @@ import type {
   RepositoryChanges,
 } from "#contracts/repository-changes/repository-changes.contract.ts";
 import { useDiffPreferences } from "#web/features/file-diff/hooks/use-diff-preferences.ts";
-import { useErrorToast } from "#web/features/notifications/notifications.tsx";
+import {
+  useErrorToast,
+  useStatusToast,
+} from "#web/features/notifications/notifications.tsx";
 import {
   splitConflicts,
   useConflicts,
@@ -18,7 +21,6 @@ import {
   viewedChange,
 } from "#web/features/working-changes/hooks/use-change-selection.ts";
 import {
-  amendDraftKey,
   type CommitDraft,
   commitMessage,
   useCommitDraft,
@@ -36,7 +38,7 @@ import { useIgnorePaths } from "#web/features/working-changes/ignore-paths.tsx";
 import type { ShowChangeInput } from "#web/features/working-changes/show-change.ts";
 import { describeFailure } from "#web/platform/query/request-failure.ts";
 
-const headMovedMessage = "HEAD changed while you were amending.";
+const headMovedMessage = "Amend stopped because HEAD changed";
 
 export interface WorkingChangesTarget {
   readonly repositoryId: string;
@@ -61,11 +63,11 @@ export function useWorkingChangesView({
 }: WorkingChangesTarget) {
   const [amend, setAmend] = useState<Amend>(amendOff);
   const errorToast = useErrorToast();
+  const statusToast = useStatusToast();
   const scope: ChangesScope = { repositoryId, worktreePath, amend: amend.on };
   const read = useWorkingChanges(scope, active);
   const shown = splitConflicts(read.data);
   const changes = read.isPlaceholderData ? undefined : shown.changes;
-  const headMoved = () => errorToast.show("commit", headMovedMessage);
   const [selection, select] = useChangeSelection(
     shown.changes,
     shown.conflicted,
@@ -80,20 +82,16 @@ export function useWorkingChangesView({
   );
   const [preferences, choosePreferences] = useDiffPreferences();
   const actions = useChangeActions({ repositoryId, worktreePath });
-  useAmendHead(
-    amend,
-    setAmend,
-    read.isFetching || actions.busy ? undefined : changes,
-    headMoved,
-  );
-  const amendKey =
-    amend.on && amend.head !== undefined
-      ? amendDraftKey(draftKey, amend.head)
-      : undefined;
+  const settled = active && !read.isFetching && !read.isError && !actions.busy;
   const draft = useCommitDraft(
-    amendKey ?? draftKey,
-    amendKey === undefined ? undefined : changes?.message,
+    draftKey,
+    amend.on ? amend.head : undefined,
+    changes,
+    settled,
   );
+  useAmendHead(amend, setAmend, settled ? changes : undefined, () => {
+    if (!draft.edited) statusToast.warning("commit", headMovedMessage);
+  });
   const loading =
     changes === undefined || (amend.on && amend.head === undefined);
   const busy = actions.busy || conflicts.busy;
@@ -141,7 +139,8 @@ export function useWorkingChangesView({
 
   const commit = async () => {
     const current = begin();
-    if (current === undefined) return;
+    if (current === undefined || (amend.on && amend.head !== current.head))
+      return;
     const result = await actions.commit.run({
       amend: scope.amend,
       ...viewing(selection),
@@ -164,7 +163,10 @@ export function useWorkingChangesView({
     amend: amend.on,
     toggleAmend: (on: boolean) => {
       if (!on) {
-        if (!busy) setAmend(amendOff);
+        if (!busy) {
+          draft.stopAmend();
+          setAmend(amendOff);
+        }
       } else if (begin() !== undefined) setAmend({ on: true });
     },
     draft: draft.draft,
@@ -172,6 +174,10 @@ export function useWorkingChangesView({
     busy,
     loading,
     discardNotice: discardUndo.notice,
+    amendNotice: draft.notice && {
+      ...draft.notice,
+      title: headMovedMessage,
+    },
     error:
       conflicts.problem ??
       (read.isError ? describeFailure(read.error) : null) ??

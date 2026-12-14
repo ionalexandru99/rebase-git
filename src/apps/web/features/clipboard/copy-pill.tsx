@@ -4,11 +4,13 @@ import { useErrorToast } from "#web/features/notifications/notifications.tsx";
 
 export function CopyPill({
   value,
+  label = value,
   children,
   className,
   style,
 }: {
   readonly value: string;
+  readonly label?: string;
   readonly children: ReactNode;
   readonly className?: string;
   readonly style?: CSSProperties;
@@ -25,7 +27,7 @@ export function CopyPill({
       type="button"
       className={`relative inline-flex shrink-0 items-center ${className ?? ""}`}
       style={style}
-      aria-label={`Copy ${value}`}
+      aria-label={`Copy ${label}`}
       onClick={async (event) => {
         event.stopPropagation();
         const copied = event.currentTarget.offsetWidth >= 60 ? "✓ Copied" : "✓";
@@ -51,7 +53,7 @@ export function CopyPill({
         </span>
       )}
       <span className="sr-only" role="status">
-        {feedback === undefined ? "" : `Copied ${value}`}
+        {feedback === undefined ? "" : `Copied ${label}`}
       </span>
     </button>
   );
