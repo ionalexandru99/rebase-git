@@ -75,17 +75,26 @@ export function useCommitDraft(
   const save = (draft: CommitDraft | null) => {
     if (!store.set(draft)) {
       setUnsaved({ ...unsaved, [storageKey]: draft });
-    } else if (pending !== undefined) {
-      if (amendHead && draft) recovery.set(heads);
-      const remaining = { ...unsaved };
-      delete remaining[storageKey];
-      setUnsaved(remaining);
+    } else if (Object.keys(unsaved).length > 0) {
+      recovery.set(recovery.getSnapshot());
+      setUnsaved(
+        Object.fromEntries(
+          Object.entries(unsaved).filter(
+            ([otherKey, other]) =>
+              otherKey !== storageKey &&
+              !createStoredStore(otherKey, decodeDraft).set(other),
+          ),
+        ),
+      );
     }
   };
   return {
     edited,
-    warning:
-      pending === null ? "Draft not cleared" : pending ? "Draft not saved" : "",
+    warning: pending
+      ? "Draft not saved"
+      : Object.values(unsaved).includes(null)
+        ? "Draft not cleared"
+        : "",
     stopAmend,
     notice: interrupted && {
       ...interrupted,

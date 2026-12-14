@@ -853,6 +853,38 @@ describe("working changes", () => {
     await subject.fill("Next commit");
     await expect.element(warning).not.toBeInTheDocument();
   });
+  it("clears a committed amend draft once storage recovers", async () => {
+    const f = await fixture();
+    const subject = page.getByLabelText("Commit subject");
+    const amend = page.getByRole("checkbox", { name: "Amend last commit" });
+    await amend.click();
+    await subject.fill("Revised commit");
+    const blocked = () => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    };
+    const remove = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(blocked);
+    const set = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(blocked);
+
+    await page.getByRole("button", { name: "Amend commit" }).click();
+    await expect.element(amend).not.toBeChecked();
+    const warning = page.getByText("Draft not cleared");
+    await expect.element(warning).toBeVisible();
+    remove.mockRestore();
+    set.mockRestore();
+    await subject.fill("Next commit");
+    await expect.element(warning).not.toBeInTheDocument();
+
+    await f.view.unmount();
+    await fixture([], { repositoryId: f.repositoryId, draftKey: f.draftKey });
+    await expect.element(subject).toHaveValue("Next commit");
+    await expect
+      .element(page.getByRole("button", { name: "Copy draft" }))
+      .not.toBeInTheDocument();
+  });
   it("retains the commit draft on failure", async () => {
     const f = await fixture();
     await stageAll();
