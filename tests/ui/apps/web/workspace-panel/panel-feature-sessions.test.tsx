@@ -179,10 +179,10 @@ function Inspect() {
   );
 }
 
-async function openDiffs() {
+async function openChanges() {
   await page.getByRole("button", { name: "Show side panel" }).click();
   await page
-    .getByRole("button", { name: "Diffs Review and commit working changes" })
+    .getByRole("button", { name: "Changes Review and commit working changes" })
     .click();
   await expect
     .element(page.getByRole("button", { name: "Stage first.bin", exact: true }))
@@ -191,7 +191,7 @@ async function openDiffs() {
 
 it("keeps the active diff, files and commit draft usable as the workspace narrows", async () => {
   await fixture();
-  await openDiffs();
+  await openChanges();
   const workspace = page.getByTestId("workspace-frame").element();
   const diff = page.getByRole("region", { name: "File diff" });
   const file = page.getByRole("button", {
@@ -226,7 +226,7 @@ it("keeps the active diff, files and commit draft usable as the workspace narrow
 
 it("retains actual working-change selection, filter, draft and amend state across hide, project changes and reconnect", async () => {
   const f = await fixture();
-  await openDiffs();
+  await openChanges();
   await page
     .getByRole("button", { name: "Unstaged second.bin", exact: true })
     .click();
@@ -243,7 +243,7 @@ it("retains actual working-change selection, filter, draft and amend state acros
   await page.getByRole("button", { name: "Hide side panel" }).click();
   await page.getByRole("button", { name: "Show side panel" }).click();
   await f.show(f.projectB);
-  await openDiffs();
+  await openChanges();
   await expect
     .element(page.getByRole("textbox", { name: "Filter changed files" }))
     .toHaveValue("");
@@ -268,15 +268,15 @@ it("retains actual working-change selection, filter, draft and amend state acros
 
 it("retains an inspected commit and file while another tab and another project are active", async () => {
   const f = await fixture();
-  await openDiffs();
+  await openChanges();
   await page.getByRole("button", { name: "Inspect commit" }).click();
   await page.getByRole("button", { name: "second.bin", exact: true }).click();
   await expect
     .poll(() => f.diffs.at(-1))
     .toBe(`${CommitInspectionApi.inspectDiff._tag}:second.bin`);
   const count = f.inspections.length;
-  await page.getByRole("tab", { name: "Diffs", exact: true }).click();
-  await page.getByRole("tab", { name: "Commit", exact: true }).click();
+  await page.getByRole("tab", { name: "Changes", exact: true }).click();
+  await page.getByRole("tab", { name: "Commit details", exact: true }).click();
   await page.getByRole("button", { name: "Hide side panel" }).click();
   await f.show(f.projectB);
   await f.show(f.projectA);
@@ -289,7 +289,7 @@ it("retains an inspected commit and file while another tab and another project a
 
 it("interrupts reads when a project deactivates and releases its feature sessions when closed", async () => {
   const f = await fixture();
-  await openDiffs();
+  await openChanges();
   f.holdReads();
   const readsBefore = f.reads.length;
   await page.getByRole("button", { name: "Hide side panel" }).click();
@@ -305,18 +305,18 @@ it("interrupts reads when a project deactivates and releases its feature session
   f.holdInspections();
   await page.getByRole("button", { name: "Inspect commit" }).click();
   await expect.poll(() => f.inspections.length).toBe(1);
-  await page.getByRole("button", { name: "Close Commit tab" }).click();
+  await page.getByRole("button", { name: "Close Commit details tab" }).click();
   await expect.poll(() => f.cancelled.includes(oid)).toBe(true);
 });
 
 it("keeps linked-worktree catalog projects independent when their other owner closes", async () => {
   const f = await fixture(true);
-  await openDiffs();
+  await openChanges();
   await page
     .getByRole("textbox", { name: "Filter changed files" })
     .fill("first");
   await f.show(f.projectB);
-  await openDiffs();
+  await openChanges();
   await page
     .getByRole("button", { name: "Unstaged second.bin", exact: true })
     .click();
@@ -360,17 +360,17 @@ it("starts the diff highlighting workers when a diff panel opens and keeps them 
   const workers = watchWorkers();
   const f = await fixture();
   expect(workers.started).toBe(0);
-  await openDiffs();
+  await openChanges();
   await expect.poll(() => workers.started).toBe(2);
   await page.getByRole("button", { name: "Inspect commit" }).click();
   await expect
-    .element(page.getByRole("tab", { name: "Commit", exact: true }))
+    .element(page.getByRole("tab", { name: "Commit details", exact: true }))
     .toBeVisible();
   await f.show(f.projectB);
-  await openDiffs();
+  await openChanges();
   await f.show(f.projectA);
   await expect
-    .element(page.getByRole("tab", { name: "Commit", exact: true }))
+    .element(page.getByRole("tab", { name: "Commit details", exact: true }))
     .toBeVisible();
   expect(workers).toEqual({ started: 2, terminated: 0 });
 });

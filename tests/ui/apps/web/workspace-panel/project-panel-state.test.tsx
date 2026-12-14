@@ -27,15 +27,11 @@ it("restores all open panel tabs after leaving a project and collapsing its pane
     </div>
   );
   const view = await render(tree("project-a"));
-  await page.getByRole("button", { name: "Show side panel" }).click();
-  await page
-    .getByRole("button", { name: "Diffs Review and commit working changes" })
-    .click();
-  await page.getByRole("button", { name: "Restore side panel" }).click();
   await page.getByRole("button", { name: "Inspect" }).click();
-  await page.getByRole("tab", { name: "Diffs" }).click();
+  await page.getByRole("button", { name: "Open tab" }).click();
+  await page.getByRole("menuitem", { name: "Changes", exact: true }).click();
   await expect
-    .element(page.getByRole("tab", { name: "Diffs" }))
+    .element(page.getByRole("tab", { name: "Changes" }))
     .toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Hide side panel" }).click();
 
@@ -51,19 +47,19 @@ it("restores all open panel tabs after leaving a project and collapsing its pane
     .not.toBeInTheDocument();
   await page.getByRole("button", { name: "Show side panel" }).click();
   await expect
-    .element(page.getByRole("tab", { name: "Diffs" }))
+    .element(page.getByRole("tab", { name: "Changes" }))
     .toHaveAttribute("aria-selected", "true");
   await expect
-    .element(page.getByRole("tab", { name: "Commit", exact: true }))
+    .element(page.getByRole("tab", { name: "Commit details", exact: true }))
     .toBeVisible();
-  await page.getByRole("button", { name: "Close Diffs tab" }).click();
+  await page.getByRole("button", { name: "Close Changes tab" }).click();
   await view.rerender(tree("project-b"));
   await view.rerender(tree("project-a"));
   await expect
-    .element(page.getByRole("tab", { name: "Diffs" }))
+    .element(page.getByRole("tab", { name: "Changes" }))
     .not.toBeInTheDocument();
   await expect
-    .element(page.getByRole("tab", { name: "Commit", exact: true }))
+    .element(page.getByRole("tab", { name: "Commit details", exact: true }))
     .toHaveAttribute("aria-selected", "true");
 });
 

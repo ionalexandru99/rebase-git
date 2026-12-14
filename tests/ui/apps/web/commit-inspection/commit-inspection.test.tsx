@@ -346,7 +346,9 @@ describe("commit inspection", () => {
       .toHaveBeenLastCalledWith(
         expect.objectContaining({ oid: historyOid(1) }),
       );
-    await screen.getByRole("button", { name: "Close Commit tab" }).click();
+    await screen
+      .getByRole("button", { name: "Close Commit details tab" })
+      .click();
     await expect
       .element(screen.getByRole("region", { name: "Commit details" }))
       .not.toBeInTheDocument();
@@ -369,9 +371,11 @@ describe("commit inspection", () => {
       .click({ button: "right" });
     await screen.getByRole("menuitem", { name: "Open details" }).click();
     await expect
-      .element(screen.getByRole("tab", { name: "Commit", exact: true }))
+      .element(screen.getByRole("tab", { name: "Commit details", exact: true }))
       .toBeVisible();
-    await screen.getByRole("button", { name: "Close Commit tab" }).click();
+    await screen
+      .getByRole("button", { name: "Close Commit details tab" })
+      .click();
     await expect
       .element(screen.getByRole("textbox", { name: "Working draft" }))
       .toHaveValue("Unsaved selection state");

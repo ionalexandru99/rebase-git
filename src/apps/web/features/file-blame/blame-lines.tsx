@@ -94,7 +94,7 @@ export function BlameLines({
       return [
         {
           id: "openChanges",
-          label: "Open in Diffs",
+          label: "Open in Changes",
           enabled: dispatch !== undefined,
           run: () => open(range),
         },
@@ -103,7 +103,7 @@ export function BlameLines({
     return [
       {
         id: "openCommit",
-        label: "Open commit",
+        label: "Open commit details",
         enabled: onOpenDetails !== undefined,
         run: () => open(range),
       },

@@ -96,7 +96,7 @@ describe("merge actions", () => {
     );
   });
 
-  it("names why a merge failed and opens Diffs after a squash", async () => {
+  it("names why a merge failed and opens Changes after a squash", async () => {
     let outcome: "reject" | "stage" = "reject";
     const screen = await renderMerge(() => {
       if (outcome === "reject")
@@ -126,7 +126,7 @@ describe("merge actions", () => {
       .element(screen.getByRole("status", { name: "Panel" }))
       .toHaveTextContent("closed");
     await expect
-      .element(screen.getByRole("button", { name: "Open Diffs" }))
+      .element(screen.getByRole("button", { name: "Open Changes" }))
       .toBeVisible();
 
     outcome = "stage";
