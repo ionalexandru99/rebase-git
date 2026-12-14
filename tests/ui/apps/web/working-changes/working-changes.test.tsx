@@ -1015,6 +1015,41 @@ describe("working changes", () => {
       .element(page.getByRole("button", { name: "Commit 1 file", exact: true }))
       .toBeEnabled();
   });
+  it("keeps an unsaved draft editable and clears its warning on the next successful save", async () => {
+    const f = await fixture();
+    const subject = page.getByLabelText("Commit subject");
+    const description = page.getByLabelText("Commit description");
+    const warning = page.getByText("Draft not saved");
+    await page.getByRole("checkbox", { name: "Amend last commit" }).click();
+    await expect.element(subject).toHaveValue("Old commit message");
+    const write = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      });
+
+    await subject.fill("Keep this draft");
+    await expect.element(warning).toBeVisible();
+    const status = warning.element();
+    await description.fill("Still editing");
+    expect(warning.element()).toBe(status);
+    await expect.element(description).toHaveFocus();
+    await expect.element(subject).toHaveValue("Keep this draft");
+
+    write.mockRestore();
+    await description.fill("Saved body");
+    await expect.element(warning).not.toBeInTheDocument();
+    await f.view.unmount();
+
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await fixture([], {
+      repositoryId: f.repositoryId,
+      draftKey: f.draftKey,
+      head: crypto.randomUUID(),
+    });
+    await page.getByRole("button", { name: "Copy draft" }).click();
+    expect(copy).toHaveBeenCalledWith("Keep this draft\n\nSaved body");
+  });
   it("restores a draft typed just before the panel closed", async () => {
     const f = await fixture();
     await page
