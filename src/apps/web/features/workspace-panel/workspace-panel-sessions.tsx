@@ -93,8 +93,7 @@ function ProjectViews({
   const active = useStore(session.store, (panel) => panel.active);
   const inputs = useStore(session.store, (panel) => panel.inputs);
   const expanded = useStore(session.store, (panel) => panel.expanded === true);
-  const expand = (next: boolean) =>
-    session.store.dispatch({ type: "expand", expanded: next });
+  const expand = (next: boolean) => session.update({ expandForContent: next });
   const view = useStore(session);
   return tabs.map((tab) => (
     <RetainedPanelView key={tab} target={view.targets[tab]}>

@@ -18,6 +18,14 @@ import { useStore } from "#web/platform/store/use-store.ts";
 function usePanelController(scope: WorkspacePanelScope) {
   const session = usePanelSession(scope);
   const store = session.store;
+  const [layout, setLayout] = useState<"wide" | "compact" | "single">("wide");
+  const [restored, setRestored] = useState(false);
+  const changes = useStore(
+    store,
+    (state) => state.open && state.active === "changes",
+  );
+  const expandForContent = useStore(session, (view) => view.expandForContent);
+  if (restored && !changes) setRestored(false);
   const [launcher, setLauncher] = useState<{
     store: WorkspacePanelStore;
     open: boolean;
@@ -39,6 +47,7 @@ function usePanelController(scope: WorkspacePanelScope) {
   const dispatch = (action: WorkspacePanelAction) => {
     const before = store.getSnapshot();
     store.dispatch(action);
+    if (action.type === "expand") setRestored(changes && !action.expanded);
     if (action.type === "visibility" && !action.open)
       focusPending.current = false;
     if (!focusesPanel(action)) return;
@@ -50,6 +59,10 @@ function usePanelController(scope: WorkspacePanelScope) {
   };
   return {
     session,
+    setLayout,
+    single: changes && layout === "single",
+    autoExpand:
+      changes && !restored && (layout === "compact" || expandForContent),
     panelId: `side-panel:${session.key}`,
     store,
     dispatch,
@@ -96,5 +109,11 @@ export function useWorkspacePanel() {
   if (controller === undefined)
     throw new Error("WorkspacePanel requires its Provider.");
   const state = useStore(controller.store);
-  return { ...controller, state };
+  return {
+    ...controller,
+    state:
+      controller.single || controller.autoExpand
+        ? { ...state, expanded: true }
+        : state,
+  };
 }

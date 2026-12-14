@@ -88,7 +88,7 @@ async function fixture(linkedWorktree = false) {
     connected = true,
     environmentId = "environment",
   ) => (
-    <div style={{ width: 1200, height: 700 }}>
+    <div data-testid="workspace-frame" style={{ width: 1200, height: 700 }}>
       <WorkspacePanel.Sessions
         environment={{
           environmentId,
@@ -188,6 +188,41 @@ async function openDiffs() {
     .element(page.getByRole("button", { name: "Stage first.bin", exact: true }))
     .toBeEnabled();
 }
+
+it("keeps the active diff, files and commit draft usable as the workspace narrows", async () => {
+  await fixture();
+  await openDiffs();
+  const workspace = page.getByTestId("workspace-frame").element();
+  const diff = page.getByRole("region", { name: "File diff" });
+  const file = page.getByRole("button", {
+    name: "Unstaged second.bin",
+    exact: true,
+  });
+  const filter = page.getByRole("textbox", { name: "Filter changed files" });
+  const subject = page.getByRole("textbox", { name: "Commit subject" });
+  const commit = page.getByRole("button", { name: "Commit all 2 files" });
+  workspace.style.width = "944px";
+  await expect.poll(() => diff.element().clientWidth).toBeGreaterThan(350);
+  await file.click();
+  await filter.fill("second");
+  await subject.fill("Keep my changes");
+  workspace.style.width = "704px";
+  workspace.style.height = "620px";
+  await page.getByRole("radio", { name: "Files", exact: true }).click();
+  await expect.element(file).toHaveAttribute("aria-current", "true");
+  await expect.element(filter).toHaveValue("second");
+  await page.getByRole("radio", { name: "Diff", exact: true }).click();
+  await expect.element(diff).toBeVisible();
+  await expect.element(subject).toHaveValue("Keep my changes");
+  expect(commit.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    workspace.getBoundingClientRect().bottom,
+  );
+  workspace.style.width = "1200px";
+  await expect
+    .element(page.getByRole("button", { name: "Inspect commit" }))
+    .toBeVisible();
+  await expect.element(file).toHaveAttribute("aria-current", "true");
+});
 
 it("retains actual working-change selection, filter, draft and amend state across hide, project changes and reconnect", async () => {
   const f = await fixture();

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
+import { IconSwitch } from "#web/components/ui/icon-switch.tsx";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -22,6 +23,7 @@ import {
 import { IgnoreConfirmation } from "#web/features/working-changes/ignore-paths.tsx";
 import { isShowChangeInput } from "#web/features/working-changes/show-change.ts";
 import { usePanelFeature } from "#web/features/workspace-panel/api.ts";
+import { cn } from "#web/lib/utils.ts";
 
 const ChangeDiffViewer = lazy(
   () =>
@@ -39,6 +41,7 @@ export function WorkingChanges({
   readonly writable: boolean;
 }) {
   const view = useWorkingChangesView(target);
+  const [area, setArea] = useState<"diff" | "files">("diff");
   const largeFiles = useLargeFiles([
     ...(view.changes?.unstaged ?? []),
     ...(view.changes?.staged ?? []),
@@ -52,7 +55,7 @@ export function WorkingChanges({
   const file = `${viewed?.section}:${viewed?.path}`;
   return (
     <section
-      className="flex h-full min-h-0 flex-col"
+      className="@container/changes flex h-full min-h-0 flex-col"
       aria-label="Working changes"
       aria-busy={view.busy}
     >
@@ -75,8 +78,27 @@ export function WorkingChanges({
         </div>
       ) : null}
       <IgnoreConfirmation ignore={view.ignore} busy={view.busy} />
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel id="change-diff" defaultSize="70%" minSize="12rem">
+      <div className="flex shrink-0 border-border border-b px-2 py-1 @min-[35rem]/changes:hidden">
+        <IconSwitch
+          label="Working changes view"
+          options={[
+            { value: "diff", label: "Diff" },
+            { value: "files", label: "Files" },
+          ]}
+          value={area}
+          onChange={setArea}
+        />
+      </div>
+      <ResizablePanelGroup
+        orientation="horizontal"
+        className={cn(
+          "min-h-0 flex-1",
+          area === "diff"
+            ? "@max-[35rem]/changes:grid! @max-[35rem]/changes:grid-rows-[minmax(0,1fr)_12.25rem]"
+            : "@max-[35rem]/changes:[&>#change-diff]:hidden!",
+        )}
+      >
+        <ResizablePanel id="change-diff" minSize="16rem">
           {selection?.section === "conflicts" ? (
             <ConflictViewer
               view={view}
@@ -115,26 +137,39 @@ export function WorkingChanges({
             </Suspense>
           )}
         </ResizablePanel>
-        <ResizableHandle aria-label="Resize changed-file tree" />
+        <ResizableHandle
+          aria-label="Resize changed-file tree"
+          className="@max-[35rem]/changes:hidden"
+        />
         <ResizablePanel
           id="change-tree"
-          defaultSize="21rem"
+          defaultSize="18rem"
           groupResizeBehavior="preserve-pixel-size"
-          minSize="12.5rem"
+          minSize="18rem"
           maxSize="26rem"
         >
           <ResizablePanelGroup
             orientation="vertical"
-            className="border-border border-l"
+            className={cn(
+              "border-border @min-[35rem]/changes:border-l",
+              area === "diff" &&
+                "@max-[35rem]/changes:[&>#change-files]:hidden!",
+            )}
           >
             <ResizablePanel id="change-files" minSize="10rem">
               <ChangeFileTree view={view} writable={writable} act={view.act} />
             </ResizablePanel>
-            <ResizableHandle aria-label="Resize commit editor" />
+            <ResizableHandle
+              aria-label="Resize commit editor"
+              className={
+                area === "diff" ? "@max-[35rem]/changes:hidden" : undefined
+              }
+            />
             <ResizablePanel
               id="change-composer"
               defaultSize="12.25rem"
-              minSize="9rem"
+              groupResizeBehavior="preserve-pixel-size"
+              minSize="12.25rem"
               maxSize="60%"
             >
               <CommitEditor view={view} writable={writable} />

@@ -31,6 +31,7 @@ it("restores all open panel tabs after leaving a project and collapsing its pane
   await page
     .getByRole("button", { name: "Diffs Review and commit working changes" })
     .click();
+  await page.getByRole("button", { name: "Restore side panel" }).click();
   await page.getByRole("button", { name: "Inspect" }).click();
   await page.getByRole("tab", { name: "Diffs" }).click();
   await expect
