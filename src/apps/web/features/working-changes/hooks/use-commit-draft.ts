@@ -12,6 +12,7 @@ export function useCommitDraft(key: string, message: string | undefined) {
   const store = useStoredStore(`rebase:commit-draft:v1:${key}`, decodeDraft);
   const stored = useStore(store);
   return {
+    stored,
     draft:
       stored ??
       (message === undefined ? emptyCommitDraft : draftFromMessage(message)),

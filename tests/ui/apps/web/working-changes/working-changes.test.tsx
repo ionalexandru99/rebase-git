@@ -26,6 +26,7 @@ import {
 import {
   changeDiff,
   changedFile,
+  commitId,
   discardedChanges,
   ignoreRule,
   repositoryChanges,
@@ -227,7 +228,10 @@ async function fixture(
   };
 }
 
-afterEach(() => localStorage.removeItem("rebase:diff-preferences:v1"));
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.removeItem("rebase:diff-preferences:v1");
+});
 
 async function stageAll() {
   page.getByRole("button", { name: "Collapse unstaged" }).element().focus();
@@ -470,8 +474,51 @@ describe("working changes", () => {
     await expect.element(amend).not.toBeChecked();
     await expect.element(subject).toHaveValue("New commit draft");
     await expect
-      .element(page.getByText("HEAD changed while you were amending"))
+      .element(page.getByText("Amend stopped because HEAD changed"))
       .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Copy draft" }))
+      .not.toBeInTheDocument();
+  });
+  it("keeps the interrupted amend draft available to copy without changing either commit message", async () => {
+    const f = await fixture();
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const subject = page.getByLabelText("Commit subject");
+    const description = page.getByLabelText("Commit description");
+    const amend = page.getByRole("checkbox", { name: "Amend last commit" });
+    await subject.fill("Next commit");
+    await description.fill("Work in progress");
+    await amend.click();
+    await expect.element(subject).toHaveValue("Old commit message");
+    await subject.fill("Limit retry attempts");
+    await description.fill("Stop after three failures.");
+
+    f.advanceHead("External commit");
+    f.emitChange();
+
+    await expect.element(amend).not.toBeChecked();
+    await expect.element(subject).toHaveValue("Next commit");
+    await expect.element(description).toHaveValue("Work in progress");
+    await expect.element(description).toHaveFocus();
+    await expect
+      .element(page.getByText("Amend stopped because HEAD changed"))
+      .toBeVisible();
+    await expect.element(page.getByText(commitId.slice(0, 8))).toBeVisible();
+    await amend.click();
+    await expect.element(subject).toHaveValue("External commit");
+    await page.getByRole("button", { name: "Copy draft" }).click();
+    expect(copy).toHaveBeenCalledWith(
+      "Limit retry attempts\n\nStop after three failures.",
+    );
+    await expect.element(subject).toHaveValue("External commit");
+    await expect.element(description).toHaveValue("");
+    await page.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect
+      .element(page.getByText("Amend stopped because HEAD changed"))
+      .not.toBeInTheDocument();
+    await amend.click();
+    await expect.element(subject).toHaveValue("Next commit");
+    await expect.element(description).toHaveValue("Work in progress");
   });
   it("re-reads changes when the server reports this repository changed or the window regains focus", async () => {
     const f = await fixture();
