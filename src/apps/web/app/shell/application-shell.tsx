@@ -196,6 +196,9 @@ function Shell({
                 key={navigation.openProjectRequest}
                 onOpenRepository={openRepository}
                 onRepositoryRemembered={showRepository}
+                onRepositoryAdded={(repository) =>
+                  navigate({ type: "add-repository", repository })
+                }
                 onOpenSettings={showRepositorySettings}
               />
             ) : (

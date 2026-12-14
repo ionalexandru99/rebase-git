@@ -99,6 +99,65 @@ describe("cloning from the open project screen", () => {
     expect(requested[0]?.path).toBe("/home/alex/code/legacy");
   });
 
+  it("keeps a clone's progress, destination and Cancel with its URL while the search changes", async () => {
+    const signals: AbortSignal[] = [];
+    await renderScreen(
+      respond(RepositoryCatalogApi.clone, (_input, { progress, signal }) => {
+        if (signal !== undefined) signals.push(signal);
+        progress?.({ percent: 46, largeFiles: false });
+        return new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(signal.reason)),
+        );
+      }),
+    );
+
+    await startClone("git://example.com/alpha.git", "/srv/alpha-copy");
+    await searchFor("git://example.com/beta.git");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect
+      .element(page.getByRole("textbox", { name: "Clone into" }))
+      .toHaveValue("/home/alex/code/beta");
+    expect(page.getByRole("progressbar").elements()).toHaveLength(0);
+
+    await searchFor("git://example.com/alpha.git");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect
+      .element(page.getByRole("progressbar", { name: "Cloning alpha" }))
+      .toHaveAttribute("aria-valuenow", "46");
+    await expect.element(page.getByText("/srv/alpha-copy")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    await expect.poll(() => signals[0]?.aborted).toBe(true);
+  });
+
+  it("leaves the user in place when a clone they moved away from finishes", async () => {
+    let finish: () => void = () => {};
+    const shown = vi.fn();
+    const added = vi.fn();
+    await renderScreen(
+      respond(
+        RepositoryCatalogApi.clone,
+        (input) =>
+          new Promise((resolve) => {
+            finish = () =>
+              resolve(catalogEntry({ id: input.repositoryId, name: "alpha" }));
+          }),
+      ),
+      shown,
+      undefined,
+      added,
+    );
+
+    await startClone("git://example.com/alpha.git", "/srv/alpha-copy");
+    await searchFor("git://example.com/beta.git");
+    finish();
+
+    await expect
+      .poll(() => added.mock.calls[0]?.[0])
+      .toMatchObject({ name: "alpha" });
+    expect(shown).not.toHaveBeenCalled();
+  });
+
   it("hides each GitLab account, names its server and collapses them apart", async () => {
     await renderScreen(respond(
       RepositoryCatalogApi.clone,
@@ -148,6 +207,20 @@ function search() {
   return page.getByRole("searchbox", { name: "Search repositories" });
 }
 
+async function searchFor(query: string) {
+  await userEvent.clear(search());
+  await userEvent.type(search(), query);
+}
+
+async function startClone(url: string, path: string) {
+  await searchFor(url);
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  const destination = page.getByRole("textbox", { name: "Clone into" });
+  await userEvent.clear(destination);
+  await userEvent.type(destination, `${path}{Enter}`);
+  await expect.element(page.getByRole("progressbar")).toBeVisible();
+}
+
 async function renderScreen(
   clone: ReturnType<typeof respond<typeof RepositoryCatalogApi.clone>>,
   onRepositoryRemembered: (repository: unknown) => void = () => {},
@@ -159,11 +232,13 @@ async function renderScreen(
       ],
     }),
   ],
+  onRepositoryAdded: (repository: unknown) => void = () => {},
 ) {
   return render(
     <OpenProjectScreen
       onOpenRepository={() => {}}
       onOpenSettings={() => {}}
+      onRepositoryAdded={onRepositoryAdded}
       onRepositoryRemembered={onRepositoryRemembered}
     />,
     {

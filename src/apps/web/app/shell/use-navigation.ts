@@ -64,6 +64,7 @@ export interface Navigation extends NavigationView, ProjectsNavigation {
 export type NavigationAction =
   | { readonly type: "show-open-project" }
   | { readonly type: "open-repository"; readonly repository: OpenRepository }
+  | { readonly type: "add-repository"; readonly repository: OpenRepository }
   | { readonly type: "close-repository"; readonly repositoryId: string }
   | {
       readonly type: "switch-worktree";
@@ -139,6 +140,11 @@ export function reduceNavigation(
       };
     case "open-repository":
       return openRepository(navigation, action.repository);
+    case "add-repository":
+      return {
+        ...navigation,
+        projects: addRepository(navigation.projects, action.repository),
+      };
     case "close-repository":
       return closeRepository(navigation, action.repositoryId);
     case "switch-worktree":
@@ -167,19 +173,27 @@ function openRepository(
   navigation: NavigationState,
   repository: OpenRepository,
 ): NavigationState {
-  const { openRepositoryIds } = navigation.projects;
   return {
     ...navigation,
     projects: {
-      ...navigation.projects,
-      openRepositoryIds: openRepositoryIds.includes(repository.id)
-        ? openRepositoryIds
-        : [...openRepositoryIds, repository.id],
+      ...addRepository(navigation.projects, repository),
       selectedRepositoryId: repository.id,
     },
     workspaceView: "repository",
     repositorySettingsId: undefined,
   };
+}
+
+function addRepository(
+  projects: OpenProjects,
+  repository: OpenRepository,
+): OpenProjects {
+  return projects.openRepositoryIds.includes(repository.id)
+    ? projects
+    : {
+        ...projects,
+        openRepositoryIds: [...projects.openRepositoryIds, repository.id],
+      };
 }
 
 function closeRepository(

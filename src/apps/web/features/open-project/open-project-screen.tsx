@@ -7,7 +7,10 @@ import {
   useState,
 } from "react";
 import type { RepositoryCatalogEntry } from "#contracts/repository-catalog/repository-catalog.contract.ts";
-import { cloneDestinationId } from "#web/features/open-project/clone-line.tsx";
+import {
+  cloneDestinationId,
+  useClone,
+} from "#web/features/open-project/clone-line.tsx";
 import {
   HostRepositoriesGroup,
   UrlGroup,
@@ -26,12 +29,14 @@ export function OpenProjectScreen({
   onOpenRepository,
   onOpenSettings,
   onRepositoryRemembered,
+  onRepositoryAdded,
 }: {
   readonly onOpenRepository: (
     repository: RepositoryCatalogEntry,
     worktreePath?: string,
   ) => void;
   readonly onRepositoryRemembered: (repository: RepositoryCatalogEntry) => void;
+  readonly onRepositoryAdded: (repository: RepositoryCatalogEntry) => void;
   readonly onOpenSettings: (repositoryId: string) => void;
 }): JSX.Element {
   const environmentStatus = useEnvironment().status;
@@ -53,6 +58,14 @@ export function OpenProjectScreen({
     keyboardItems,
     hasCloneSources,
   } = useOpenProjectResults(query, showAllProjects, collapsedGroupIds);
+  const expandedItem = keyboardItems.find((item) => item.key === expandedKey);
+  const clone = useClone(
+    expandedItem !== undefined && "source" in expandedItem
+      ? expandedItem.source.url
+      : undefined,
+    onRepositoryRemembered,
+    onRepositoryAdded,
+  );
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -91,7 +104,7 @@ export function OpenProjectScreen({
     expandedKey,
     onActivate: setActiveKey,
     onExpand: setExpandedKey,
-    onCloned: onRepositoryRemembered,
+    clone,
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

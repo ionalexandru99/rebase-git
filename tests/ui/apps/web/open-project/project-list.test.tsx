@@ -13,6 +13,7 @@ describe("projects on the open project screen", () => {
       <OpenProjectScreen
         onOpenRepository={() => {}}
         onOpenSettings={() => {}}
+        onRepositoryAdded={() => {}}
         onRepositoryRemembered={() => {}}
       />,
       {
