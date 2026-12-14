@@ -145,7 +145,7 @@ describe("file blame", () => {
     await userEvent.keyboard("{ArrowDown}{Enter}");
 
     await expect
-      .element(screen.getByRole("tab", { name: "Commit", exact: true }))
+      .element(screen.getByRole("tab", { name: "Commit details", exact: true }))
       .toHaveAttribute("aria-selected", "true");
     await expect
       .poll(() => diffs.mock.calls.at(-1)?.[0])

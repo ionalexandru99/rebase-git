@@ -155,7 +155,7 @@ test("reopens cached history and reveals a merged commit through offline search"
   }
 });
 
-test("restores open projects and the linked worktree's Diffs draft after reload", async ({
+test("restores open projects and the linked worktree's Changes draft after reload", async ({
   page,
 }) => {
   const home = await mkdtemp(join(tmpdir(), "rebase-projects-"));
@@ -178,7 +178,7 @@ test("restores open projects and the linked worktree's Diffs draft after reload"
     const linked = page.getByRole("button", { name: "Worktree linked" });
     await expect(linked).toBeVisible();
     await page.getByRole("button", { name: "Show side panel" }).click();
-    await page.getByRole("button", { name: /^Diffs / }).click();
+    await page.getByRole("button", { name: /^Changes / }).click();
     const subject = page.getByRole("textbox", { name: "Commit subject" });
     await subject.fill("Keep this draft");
 

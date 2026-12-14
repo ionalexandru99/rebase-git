@@ -134,10 +134,10 @@ async function fixture() {
 
 const header = () => page.getByRole("region", { name: "Operation" });
 
-describe("operation header in the Diffs tab", () => {
+describe("operation header in the Changes tab", () => {
   beforeEach(() => localStorage.clear());
 
-  it("replaces the toast while the Diffs panel is visible", async () => {
+  it("replaces the toast while the Changes panel is visible", async () => {
     showPanel(true);
     const f = await fixture();
     await expect
@@ -184,7 +184,7 @@ describe("operation header in the Diffs tab", () => {
     );
   });
 
-  it("keeps the toast while the Diffs panel is hidden", async () => {
+  it("keeps the toast while the Changes panel is hidden", async () => {
     showPanel(false);
     await fixture();
     await expect

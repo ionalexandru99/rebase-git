@@ -6,7 +6,7 @@ import { startEnvironmentServer } from "#tests-support/environment-server.ts";
 import { createConflictedRebase, git } from "#tests-support/git.ts";
 import { removeTemporaryDirectory } from "#tests-support/temporary-directory.ts";
 
-test("rebases onto main from the branch menu, resolves each conflict block in the Diffs tab and continues", async ({
+test("rebases onto main from the branch menu, resolves each conflict block in the Changes tab and continues", async ({
   page,
 }) => {
   const testHome = await mkdtemp(join(tmpdir(), "rebase-conflicts-e2e-"));

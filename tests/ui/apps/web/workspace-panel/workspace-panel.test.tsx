@@ -46,7 +46,7 @@ describe("workspace panel", () => {
     await expect.element(page.getByTestId("graph")).toBeVisible();
   });
 
-  it("marks the closed panel toggle and then the Diffs card while there are uncommitted changes", async () => {
+  it("marks the closed panel toggle and then the Changes card while there are uncommitted changes", async () => {
     await render(
       <div className="dark" style={{ width: 1200, height: 600 }}>
         <TestWorkspacePanel>
@@ -73,7 +73,7 @@ describe("workspace panel", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: "Diffs uncommitted changes Review and commit working changes",
+          name: "Changes uncommitted changes Review and commit working changes",
           exact: true,
         }),
       )
@@ -142,7 +142,7 @@ describe("workspace panel", () => {
     await renderPanel(scope);
     await page.getByRole("button", { name: "Show side panel" }).click();
     await expect
-      .element(page.getByRole("tab", { name: "Diffs" }))
+      .element(page.getByRole("tab", { name: "Changes" }))
       .toBeVisible();
     await expect.poll(panelWidth).toBeCloseTo(480, -1);
   });
@@ -153,10 +153,12 @@ describe("workspace panel", () => {
     const panel = await renderPanel(projectA);
     await page.getByRole("button", { name: "Show side panel" }).click();
     await page
-      .getByRole("button", { name: "Diffs Review and commit working changes" })
+      .getByRole("button", {
+        name: "Changes Review and commit working changes",
+      })
       .click();
     await expect
-      .element(page.getByRole("tab", { name: "Diffs" }))
+      .element(page.getByRole("tab", { name: "Changes" }))
       .toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "Hide side panel" }).click();
 
@@ -172,7 +174,7 @@ describe("workspace panel", () => {
       .not.toBeInTheDocument();
     await page.getByRole("button", { name: "Show side panel" }).click();
     await expect
-      .element(page.getByRole("tab", { name: "Diffs" }))
+      .element(page.getByRole("tab", { name: "Changes" }))
       .toHaveAttribute("aria-selected", "true");
 
     await panel.switchScope(projectB);
@@ -180,7 +182,7 @@ describe("workspace panel", () => {
       .element(page.getByRole("heading", { name: "Open a tab" }))
       .toBeVisible();
     await expect
-      .element(page.getByRole("tab", { name: "Diffs" }))
+      .element(page.getByRole("tab", { name: "Changes" }))
       .not.toBeInTheDocument();
   });
 

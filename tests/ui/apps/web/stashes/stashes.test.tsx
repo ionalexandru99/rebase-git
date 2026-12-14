@@ -74,7 +74,7 @@ describe("stashes", () => {
     );
   });
 
-  it("stashes the selected Diffs files into a stash or a new named one", async () => {
+  it("stashes the files selected in Changes into a stash or a new named one", async () => {
     const { screen, saved } = await renderStashes();
     await screen
       .getByRole("button", { name: "Unstaged a.ts", exact: true })

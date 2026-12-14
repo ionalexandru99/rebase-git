@@ -47,7 +47,7 @@ async function renderGraph(changes: RepositoryChanges) {
 }
 
 describe("uncommitted changes row", () => {
-  it("shows unstaged and staged counts and opens Diffs", async () => {
+  it("shows unstaged and staged counts and opens Changes", async () => {
     const { screen, openChanges } = await renderGraph(
       repositoryChanges({
         head: historyOid(0),

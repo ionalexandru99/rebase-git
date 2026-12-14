@@ -33,7 +33,7 @@ export const workingChangesPanel = {
       (module) => ({ default: module.WorkingChangesPanel }),
     ),
   ),
-  label: "Diffs",
+  label: "Changes",
   icon: IconFileDiff,
   launchable: true,
   description: "Review and commit working changes",
@@ -83,7 +83,7 @@ const commitInspectionPanel = {
       (module) => ({ default: module.CommitInspectionPanel }),
     ),
   ),
-  label: "Commit",
+  label: "Commit details",
   icon: IconGitCommit,
   launchable: false,
 } satisfies WorkspacePanelDefinition;

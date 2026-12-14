@@ -176,7 +176,7 @@ describe("worktree files", () => {
     await screen.getByRole("menuitem", { name: "Show changes" }).click();
 
     await expect
-      .element(screen.getByRole("tab", { name: "Diffs", exact: true }))
+      .element(screen.getByRole("tab", { name: "Changes", exact: true }))
       .toHaveAttribute("aria-selected", "true");
     await expect
       .poll(() => diffs.mock.calls.at(-1)?.[0].path)

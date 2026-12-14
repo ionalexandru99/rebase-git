@@ -191,7 +191,7 @@ async function fixture() {
 const row = (path: string) =>
   page.getByRole("button", { name: `Conflict ${path}`, exact: true });
 
-describe("conflicts in the Diffs tab", () => {
+describe("conflicts in the Changes tab", () => {
   it("lists each conflicted file once and keeps them out of bulk staging", async () => {
     const f = await fixture();
     const section = page.getByRole("region", { name: "Conflicted files" });

@@ -106,7 +106,9 @@ async function fixture() {
     { environment: { requests } },
   );
   const openHistory = async (path: string) => {
-    await screen.getByRole("tab", { name: "Commit", exact: true }).click();
+    await screen
+      .getByRole("tab", { name: "Commit details", exact: true })
+      .click();
     await screen
       .getByRole("button", { name: path, exact: true })
       .click({ button: "right" });
@@ -147,6 +149,6 @@ describe("file history", () => {
         .getByRole("tab")
         .elements()
         .map((tab) => tab.textContent),
-    ).toEqual(["Commit", "app.ts", "notes.md"]);
+    ).toEqual(["Commit details", "app.ts", "notes.md"]);
   });
 });

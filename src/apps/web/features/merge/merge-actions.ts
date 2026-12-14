@@ -86,9 +86,9 @@ export function useMergeActions(
         mode,
       },
     });
-    const openDiffs = () => panel.dispatch({ type: "open", kind: "changes" });
+    const openChanges = () => panel.dispatch({ type: "open", kind: "changes" });
     if (result._tag === "Ok") {
-      if (result.value.outcome === "Staged") openDiffs();
+      if (result.value.outcome === "Staged") openChanges();
       return;
     }
     const messages = mergeFailureMessages(source.label, branch);
@@ -97,8 +97,8 @@ export function useMergeActions(
       result.failure.reason === "WouldOverwrite"
     )
       errorToast.show("merge", describeFailure(result, messages), {
-        label: "Open Diffs",
-        run: openDiffs,
+        label: "Open Changes",
+        run: openChanges,
       });
     else errorToast.failure("merge", result, messages);
   };
