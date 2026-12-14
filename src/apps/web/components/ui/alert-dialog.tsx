@@ -85,24 +85,13 @@ function AlertDialogCancel({
   );
 }
 
-function AlertDialogAction({
-  className,
-  ...props
-}: AlertDialogPrimitive.Close.Props) {
-  return (
-    <AlertDialogPrimitive.Close
-      className={cn(buttonVariants({ variant: "destructive" }), className)}
-      data-slot="alert-dialog-action"
-      {...props}
-    />
-  );
-}
-
 function ConfirmDialog({
   open,
   title,
   description,
   action,
+  variant = "destructive",
+  cancelLabel = "Cancel",
   onConfirm,
   onClose,
 }: {
@@ -110,6 +99,8 @@ function ConfirmDialog({
   readonly title: string;
   readonly description: ReactNode;
   readonly action: string;
+  readonly variant?: "default" | "destructive";
+  readonly cancelLabel?: string;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 }) {
@@ -124,8 +115,14 @@ function ConfirmDialog({
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{action}</AlertDialogAction>
+          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogPrimitive.Close
+            className={buttonVariants({ variant })}
+            data-slot="alert-dialog-action"
+            onClick={onConfirm}
+          >
+            {action}
+          </AlertDialogPrimitive.Close>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

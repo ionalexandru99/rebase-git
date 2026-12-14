@@ -5,6 +5,7 @@ import {
   type ReleaseChannel,
   releaseChannels as releaseChannelValues,
 } from "#contracts/desktop-updates/desktop-updates.contract.ts";
+import { ConfirmDialog } from "#web/components/ui/alert-dialog.tsx";
 import { Button } from "#web/components/ui/button.tsx";
 import { SettingsRow } from "#web/components/ui/settings-layout.tsx";
 import { SettingsSelect } from "#web/components/ui/settings-select.tsx";
@@ -43,6 +44,7 @@ export function DesktopUpdateRows({
   const snapshot = updateSnapshot ?? unavailableSnapshot;
   const errorToast = useErrorToast();
   const [settingsPending, setSettingsPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const desktopReady =
     updateSnapshot !== undefined && updateLoadError === undefined;
   const checking =
@@ -87,35 +89,49 @@ export function DesktopUpdateRows({
         title="Version"
         value={productVersion}
       >
-        <Button
-          aria-describedby="updates-description"
-          disabled={!canCheck}
-          onClick={() => {
-            void runAction(
-              () => desktopUpdates.checkForUpdates(),
-              "checkUpdates",
-            );
-          }}
-          size="sm"
-          variant="outline"
-        >
-          {checkButtonLabel(snapshot)}
-        </Button>
         {snapshot.status._tag === "Ready" ? (
+          <>
+            <Button
+              aria-describedby="updates-description"
+              aria-haspopup="dialog"
+              disabled={!canInstall}
+              onClick={() => setConfirming(true)}
+              size="sm"
+            >
+              Restart to update…
+            </Button>
+            <ConfirmDialog
+              open={confirming}
+              title={`Restart Rebase to install ${snapshot.status.version}?`}
+              description="Restarting may interrupt Git operations started in this window."
+              action="Restart and install"
+              variant="default"
+              cancelLabel="Later"
+              onClose={() => setConfirming(false)}
+              onConfirm={() =>
+                void runAction(
+                  () => desktopUpdates.installUpdate(),
+                  "installUpdate",
+                )
+              }
+            />
+          </>
+        ) : (
           <Button
             aria-describedby="updates-description"
-            disabled={!canInstall}
+            disabled={!canCheck}
             onClick={() => {
               void runAction(
-                () => desktopUpdates.installUpdate(),
-                "installUpdate",
+                () => desktopUpdates.checkForUpdates(),
+                "checkUpdates",
               );
             }}
             size="sm"
+            variant="outline"
           >
-            Update now
+            {checkButtonLabel(snapshot)}
           </Button>
-        ) : null}
+        )}
       </SettingsRow>
       <SettingsRow title="Release channel">
         <SettingsSelect
@@ -130,9 +146,14 @@ export function DesktopUpdateRows({
           value={snapshot.settings.releaseChannel}
         />
       </SettingsRow>
-      <SettingsRow title="Check automatically">
+      <SettingsRow
+        title="Check automatically"
+        description="Automatic and manual checks download available updates. You choose when to restart."
+        descriptionId="automatic-updates-description"
+      >
         <Switch
           aria-label="Check automatically"
+          aria-describedby="automatic-updates-description"
           checked={snapshot.settings.checkAutomatically}
           disabled={!desktopReady || settingsPending}
           onCheckedChange={(checked) => {
@@ -151,11 +172,7 @@ function checkButtonLabel(snapshot: DesktopUpdateSnapshot) {
   if (snapshot.status._tag === "Downloading") {
     return `Downloading ${snapshot.status.percent}%`;
   }
-  if (
-    snapshot.status._tag === "Ready" ||
-    snapshot.status._tag === "UpToDate" ||
-    snapshot.status._tag === "Error"
-  ) {
+  if (snapshot.status._tag === "UpToDate" || snapshot.status._tag === "Error") {
     return "Check again";
   }
   return "Check for updates";
