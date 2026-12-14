@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import type {
   DesktopUpdateSnapshot,
   DesktopUpdates,
@@ -102,11 +102,13 @@ describe("settings panel", () => {
     ).toHaveLength(0);
   });
 
-  it("offers Update now only once an update is ready", async () => {
+  it("keeps a downloaded update ready until the user confirms a restart", async () => {
+    const installUpdate = vi.fn(async () => {});
     let publish: (snapshot: DesktopUpdateSnapshot) => void = () => {};
     await renderSettings(
       vi.fn(),
       desktopUpdates({
+        installUpdate,
         subscribe: (listener) => {
           publish = listener;
           return () => {};
@@ -116,9 +118,11 @@ describe("settings panel", () => {
     await expect
       .element(page.getByRole("button", { name: "Check for updates" }))
       .toBeEnabled();
-    expect(
-      page.getByRole("button", { name: "Update now" }).elements(),
-    ).toHaveLength(0);
+    const restart = page.getByRole("button", { name: "Restart to update…" });
+    expect(restart.elements()).toHaveLength(0);
+    await expect
+      .element(page.getByRole("switch", { name: "Check automatically" }))
+      .toHaveAccessibleDescription(/Automatic and manual checks download/);
 
     publish({
       settings: { checkAutomatically: true, releaseChannel: "stable" },
@@ -126,8 +130,25 @@ describe("settings panel", () => {
     });
 
     await expect
-      .element(page.getByRole("button", { name: "Update now" }))
+      .element(restart)
       .toHaveAccessibleDescription("Version 0.0.3 is ready to install.");
+    await restart.click();
+    const dialog = page.getByRole("alertdialog", {
+      name: "Restart Rebase to install 0.0.3?",
+    });
+    const later = dialog.getByRole("button", { name: "Later" });
+    await expect.element(later).toHaveFocus();
+    await later.click();
+    await expect.element(restart).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(later).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(restart).toHaveFocus();
+    expect(installUpdate).not.toHaveBeenCalled();
+
+    await restart.click();
+    await dialog.getByRole("button", { name: "Restart and install" }).click();
+    expect(installUpdate).toHaveBeenCalledOnce();
   });
 
   it("switches between light, dark and the system theme", async () => {
