@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import { environmentProtocol } from "#contracts/environment-connection/environment-rpc.contract.ts";
@@ -121,11 +122,9 @@ export async function startEnvironmentServer(
   const git = createLocalGitCommandRunner();
   await verifyGitVersion(git);
   return acquireScoped(async (scope) => {
-    scope.use(
-      await acquireServerLock(
-        environmentPaths(join(options.home, ".rebase")).runtimeDirectory,
-      ),
-    );
+    const paths = environmentPaths(join(options.home, ".rebase"));
+    scope.use(await acquireServerLock(paths.runtimeDirectory));
+    await rm(paths.runtimeMarker, { force: true });
     const dependencies = scope.use(await acquireEnvironment(options.home, git));
     const { close, ...server } = await serveEnvironment(dependencies, options);
     scope.defer(close);

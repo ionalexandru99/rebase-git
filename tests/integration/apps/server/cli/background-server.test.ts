@@ -66,7 +66,7 @@ describe("rebase", () => {
     expect((await runCli(home, [])).code).toBe(0);
   });
 
-  it("recovers a stale marker after a crash and pairs simultaneous clients separately", async () => {
+  it("pairs simultaneous clients after a crash even when the stale PID is reused", async () => {
     const home = await mkdtemp(join(tmpdir(), "rebase crash "));
     homes.add(home);
     const started = await runCli(home, []);
@@ -76,8 +76,14 @@ describe("rebase", () => {
     await expect
       .poll(async () => (await runCli(home, ["status"])).code)
       .toBe(1);
+    const path = join(home, ".rebase", "runtime", "runtime.json");
+    const marker = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(path, JSON.stringify({ ...marker, pid: process.pid }));
     const clients = await Promise.all([runCli(home, []), runCli(home, [])]);
-    const urls = clients.map(({ stdout }) => pairingUrl(stdout));
+    const urls = clients.map(({ code, stderr, stdout }) => {
+      expect(code, stderr).toBe(0);
+      return pairingUrl(stdout);
+    });
     expect(new Set(urls).size).toBe(2);
     for (const url of urls) {
       expect(new URL(url).origin).toBe(origin);

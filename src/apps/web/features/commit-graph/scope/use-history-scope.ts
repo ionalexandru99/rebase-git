@@ -2,7 +2,6 @@ import {
   automaticHistoryScope,
   type HistoryScope,
   type HistorySelection,
-  historyScopesEqual,
   renameHistoryBranch,
   resolveHistoryScope,
   toggleHistoryRef,
@@ -28,20 +27,6 @@ export function useHistoryScope(
       : resolveHistoryScope(historyScope, refs, activeWorktreePath, {
           removeMissingSelections: !refsRestored,
         });
-  const canReset =
-    refs !== undefined &&
-    resolvedScope !== undefined &&
-    !historyScopesEqual(
-      { _tag: "Custom", selections: resolvedScope.selections },
-      {
-        _tag: "Custom",
-        selections: resolveHistoryScope(
-          automaticHistoryScope,
-          refs,
-          activeWorktreePath,
-        ).selections,
-      },
-    );
   const renameBranch = (branch: {
     readonly name: string;
     readonly newName: string;
@@ -64,7 +49,7 @@ export function useHistoryScope(
     renameBranch,
     resolvedScope,
     toggleRef,
-    reset: canReset ? reset : undefined,
+    reset: resolvedScope?.scope._tag === "Custom" ? reset : undefined,
   };
 }
 
