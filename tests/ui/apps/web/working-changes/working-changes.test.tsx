@@ -483,7 +483,7 @@ describe("working changes", () => {
       .element(page.getByRole("button", { name: "Copy draft" }))
       .not.toBeInTheDocument();
   });
-  it("keeps the interrupted amend draft available to copy without changing either commit message", async () => {
+  it("copies the latest unsaved amend draft when HEAD moves without changing either commit message", async () => {
     const f = await fixture();
     const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     const subject = page.getByLabelText("Commit subject");
@@ -493,6 +493,10 @@ describe("working changes", () => {
     await description.fill("Work in progress");
     await amend.click();
     await expect.element(subject).toHaveValue("Old commit message");
+    await subject.fill("Earlier draft");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage full", "QuotaExceededError");
+    });
     await subject.fill("Limit retry attempts");
     await description.fill("Stop after three failures.");
 
@@ -507,6 +511,7 @@ describe("working changes", () => {
       .element(page.getByText("Amend stopped because HEAD changed"))
       .toBeVisible();
     await expect.element(page.getByText(commitId.slice(0, 8))).toBeVisible();
+    await expect.element(page.getByText("is not saved.")).toBeVisible();
     await amend.click();
     await expect.element(subject).toHaveValue("External commit");
     await page.getByRole("button", { name: "Copy draft" }).click();
@@ -832,6 +837,21 @@ describe("working changes", () => {
       .element(page.getByRole("textbox", { name: "Commit subject" }))
       .toHaveValue("");
     expect(f.commits).toHaveLength(1);
+  });
+  it("warns until the next save if a commit leaves a stale local draft", async () => {
+    await fixture();
+    const subject = page.getByLabelText("Commit subject");
+    await subject.fill("Ready to commit");
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+
+    await page.getByRole("button", { name: "Commit 1 file" }).click();
+    await expect.element(subject).toHaveValue("");
+    const warning = page.getByText("Draft not cleared");
+    await expect.element(warning).toBeVisible();
+    await subject.fill("Next commit");
+    await expect.element(warning).not.toBeInTheDocument();
   });
   it("retains the commit draft on failure", async () => {
     const f = await fixture();

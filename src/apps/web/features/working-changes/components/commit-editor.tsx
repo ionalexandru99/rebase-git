@@ -13,7 +13,7 @@ type CommitEditorView = Pick<
   WorkingChangesView,
   | "changes"
   | "draft"
-  | "draftUnsaved"
+  | "draftWarning"
   | "editDraft"
   | "amend"
   | "toggleAmend"
@@ -142,7 +142,7 @@ export function CommitEditor({
           Amend last commit
         </label>
         <span aria-live="polite" className="text-meta text-warning">
-          {view.draftUnsaved ? "Draft not saved" : ""}
+          {view.draftWarning}
         </span>
       </div>
       <Button

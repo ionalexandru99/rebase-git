@@ -27,8 +27,11 @@ export function useCommitDraft(
   const storageKey = draftStorageKey(key, amendHead);
   const store = useStoredStore(storageKey, decodeDraft);
   const current = useStore(store);
-  const [unsaved, setUnsaved] = useState<Record<string, CommitDraft>>({});
-  const stored = unsaved[storageKey] ?? current;
+  const [unsaved, setUnsaved] = useState<Record<string, CommitDraft | null>>(
+    {},
+  );
+  const pending = unsaved[storageKey];
+  const stored = pending === undefined ? current : pending;
   const recovery = useStoredStore(
     `rebase:amend-recovery:v1:${key}`,
     decodeHeads,
@@ -50,6 +53,7 @@ export function useCommitDraft(
     for (const previous of heads) {
       if (previous === head) continue;
       const previousKey = draftStorageKey(key, previous);
+      if (unsaved[previousKey] === null) continue;
       const draft =
         unsaved[previousKey] ??
         createStoredStore(previousKey, decodeDraft).getSnapshot();
@@ -69,9 +73,9 @@ export function useCommitDraft(
     if (amendHead) forget(amendHead);
   };
   const save = (draft: CommitDraft | null) => {
-    if (!store.set(draft) && draft) {
+    if (!store.set(draft)) {
       setUnsaved({ ...unsaved, [storageKey]: draft });
-    } else if (unsaved[storageKey]) {
+    } else if (pending !== undefined) {
       if (amendHead && draft) recovery.set(heads);
       const remaining = { ...unsaved };
       delete remaining[storageKey];
@@ -80,7 +84,8 @@ export function useCommitDraft(
   };
   return {
     edited,
-    unsaved: Boolean(unsaved[storageKey]),
+    warning:
+      pending === null ? "Draft not cleared" : pending ? "Draft not saved" : "",
     stopAmend,
     notice: interrupted && {
       ...interrupted,
