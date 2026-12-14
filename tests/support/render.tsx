@@ -6,11 +6,16 @@ import {
   type RenderOptions,
   render as renderComponent,
 } from "vitest-browser-react";
+import type { EnvironmentAuthorizationFailure } from "#contracts/environment-authorization/environment-authorization.contract.ts";
 import {
   fakeRequests,
   idleOperation,
   noSubscriptions,
 } from "#tests-support/fake-requests.ts";
+import type {
+  LocalEnvironmentSession,
+  LocalEnvironmentSessionState,
+} from "#web/app/environment/local-environment-session.ts";
 import { NotificationsProvider } from "#web/features/notifications/notifications.tsx";
 import {
   type Environment,
@@ -80,6 +85,28 @@ export function testEnvironment(
       status: "Available",
     },
     ...environment,
+  };
+}
+
+export function pairingSession(
+  failure?: EnvironmentAuthorizationFailure["_tag"],
+): LocalEnvironmentSession {
+  const state: LocalEnvironmentSessionState =
+    failure === undefined
+      ? { _tag: "PairingRequired" }
+      : {
+          _tag: "AuthorizationFailed",
+          failure: {
+            _tag: "EnvironmentAccessDenied",
+            failure: { _tag: failure },
+          },
+        };
+  const unsubscribe = () => undefined;
+  return {
+    getSnapshot: () => state,
+    start: () => undefined,
+    stop: () => undefined,
+    subscribe: () => unsubscribe,
   };
 }
 

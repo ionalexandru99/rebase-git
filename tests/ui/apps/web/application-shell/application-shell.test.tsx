@@ -24,11 +24,8 @@ import {
   repositoryScope,
 } from "#tests-support/fixtures.ts";
 import { storeHistory } from "#tests-support/history.ts";
-import { render } from "#tests-support/render.tsx";
-import type {
-  LocalEnvironmentSession,
-  LocalEnvironmentSessionState,
-} from "#web/app/environment/local-environment-session.ts";
+import { pairingSession, render } from "#tests-support/render.tsx";
+import type { LocalEnvironmentSession } from "#web/app/environment/local-environment-session.ts";
 import { ApplicationShell } from "#web/app/shell/application-shell.tsx";
 import { RepositoryWorkspace } from "#web/app/workspace/repository-workspace.tsx";
 import { WorkspacePanel } from "#web/features/workspace-panel/workspace-panel.tsx";
@@ -224,13 +221,7 @@ describe("application shell", () => {
   it.each(["ExpiredPairing", "PairingAlreadyUsed", "InvalidPairing"] as const)(
     "offers a fresh link for %s",
     async (failure) => {
-      await renderShell({
-        _tag: "AuthorizationFailed",
-        failure: {
-          _tag: "EnvironmentAccessDenied",
-          failure: { _tag: failure },
-        },
-      });
+      await renderShell(pairingSession(failure));
 
       await expect
         .element(page.getByRole("main").getByRole("status"))
@@ -412,15 +403,13 @@ async function chooseFolder(name: string) {
   return picker;
 }
 
-async function renderShell(
-  state: LocalEnvironmentSessionState = { _tag: "PairingRequired" },
-) {
+async function renderShell(session = pairingSession()) {
   return render(
     <ApplicationShell
       desktopUpdates={undefined}
       productVersion="0.0.2-test"
       repositoryFilesystem={undefined}
-      session={staticSession(state)}
+      session={session}
     />,
   );
 }
@@ -435,18 +424,6 @@ async function renderRepositoryWorkspace() {
       </RepositoryScopeProvider>
     </div>,
   );
-}
-
-function staticSession(
-  sessionState: LocalEnvironmentSessionState,
-): LocalEnvironmentSession {
-  const unsubscribe = () => undefined;
-  return {
-    getSnapshot: () => sessionState,
-    start: () => undefined,
-    stop: () => undefined,
-    subscribe: () => unsubscribe,
-  };
 }
 
 async function connectedSession(
