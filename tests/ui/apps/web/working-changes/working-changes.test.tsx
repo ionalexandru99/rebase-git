@@ -58,6 +58,7 @@ async function fixture(
     afterWrite,
     rejectDiffs = false,
     repositoryId = crypto.randomUUID(),
+    head = commitId,
     draftKey = JSON.stringify([crypto.randomUUID(), repositoryId, "/repo"]),
     openGitSettings = () => {},
     ignoreRules = {},
@@ -68,12 +69,14 @@ async function fixture(
     readonly afterWrite?: ChangeDiff;
     readonly rejectDiffs?: boolean;
     readonly repositoryId?: string;
+    readonly head?: string;
     readonly draftKey?: string;
     readonly openGitSettings?: () => void;
     readonly ignoreRules?: Readonly<Record<string, IgnoreRule>>;
   } = {},
 ) {
   let snapshot = repositoryChanges({
+    head,
     message: "Old commit message",
     unstaged: [path, ...extraPaths].map((path) => changedFile(path)),
     staged,
@@ -519,6 +522,54 @@ describe("working changes", () => {
     await amend.click();
     await expect.element(subject).toHaveValue("Next commit");
     await expect.element(description).toHaveValue("Work in progress");
+  });
+  it("keeps the draft available until dismissed when HEAD moves with Changes closed", async () => {
+    const f = await fixture();
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const subject = page.getByLabelText("Commit subject");
+    const notice = page.getByRole("button", { name: "Copy draft" });
+    await page.getByRole("checkbox", { name: "Amend last commit" }).click();
+    await expect.element(subject).toHaveValue("Old commit message");
+    await subject.fill("Keep this draft");
+    await f.view.unmount();
+
+    const target = {
+      repositoryId: f.repositoryId,
+      draftKey: f.draftKey,
+      head: crypto.randomUUID(),
+    };
+    const reopened = await fixture([], target);
+    await expect.element(notice).toBeVisible();
+    await reopened.view.unmount();
+    const again = await fixture([], target);
+    await notice.click();
+    expect(copy).toHaveBeenCalledWith("Keep this draft");
+    await page.getByRole("button", { name: "Dismiss notification" }).click();
+    await again.view.unmount();
+    await fixture([], target);
+    await expect.element(notice).not.toBeInTheDocument();
+  });
+  it("does not report a later HEAD change after reopening Changes on the same commit", async () => {
+    const f = await fixture();
+    const subject = page.getByLabelText("Commit subject");
+    const amend = page.getByRole("checkbox", { name: "Amend last commit" });
+    await amend.click();
+    await expect.element(subject).toHaveValue("Old commit message");
+    await subject.fill("Paused amend");
+    await f.view.unmount();
+
+    const reopened = await fixture([], {
+      repositoryId: f.repositoryId,
+      draftKey: f.draftKey,
+    });
+    await expect.element(amend).not.toBeChecked();
+    reopened.advanceHead("Later commit");
+    reopened.emitChange();
+    await amend.click();
+    await expect.element(subject).toHaveValue("Later commit");
+    await expect
+      .element(page.getByRole("button", { name: "Copy draft" }))
+      .not.toBeInTheDocument();
   });
   it("re-reads changes when the server reports this repository changed or the window regains focus", async () => {
     const f = await fixture();

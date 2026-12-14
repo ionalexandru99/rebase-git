@@ -21,7 +21,6 @@ import {
   viewedChange,
 } from "#web/features/working-changes/hooks/use-change-selection.ts";
 import {
-  amendDraftKey,
   type CommitDraft,
   commitMessage,
   useCommitDraft,
@@ -63,9 +62,6 @@ export function useWorkingChangesView({
   requested,
 }: WorkingChangesTarget) {
   const [amend, setAmend] = useState<Amend>(amendOff);
-  const [interrupted, setInterrupted] = useState<
-    { head: string; message: string }[]
-  >([]);
   const errorToast = useErrorToast();
   const statusToast = useStatusToast();
   const scope: ChangesScope = { repositoryId, worktreePath, amend: amend.on };
@@ -86,33 +82,16 @@ export function useWorkingChangesView({
   );
   const [preferences, choosePreferences] = useDiffPreferences();
   const actions = useChangeActions({ repositoryId, worktreePath });
-  const amendKey =
-    amend.on && amend.head !== undefined
-      ? amendDraftKey(draftKey, amend.head)
-      : undefined;
+  const settled = active && !read.isFetching && !read.isError && !actions.busy;
   const draft = useCommitDraft(
-    amendKey ?? draftKey,
-    amendKey === undefined ? undefined : changes?.message,
+    draftKey,
+    amend.on ? amend.head : undefined,
+    changes,
+    settled,
   );
-  useAmendHead(
-    amend,
-    setAmend,
-    read.isFetching || actions.busy ? undefined : changes,
-    () => {
-      const head = amend.on && amend.head;
-      const message =
-        draft.stored &&
-        [draft.stored.subject, draft.stored.description]
-          .filter(Boolean)
-          .join("\n\n");
-      if (!head || !message?.trim())
-        return statusToast.warning("commit", headMovedMessage);
-      setInterrupted((previous) => [
-        { head, message },
-        ...previous.filter((item) => item.head !== head),
-      ]);
-    },
-  );
+  useAmendHead(amend, setAmend, settled ? changes : undefined, () => {
+    if (!draft.edited) statusToast.warning("commit", headMovedMessage);
+  });
   const loading =
     changes === undefined || (amend.on && amend.head === undefined);
   const busy = actions.busy || conflicts.busy;
@@ -184,7 +163,10 @@ export function useWorkingChangesView({
     amend: amend.on,
     toggleAmend: (on: boolean) => {
       if (!on) {
-        if (!busy) setAmend(amendOff);
+        if (!busy) {
+          draft.stopAmend();
+          setAmend(amendOff);
+        }
       } else if (begin() !== undefined) setAmend({ on: true });
     },
     draft: draft.draft,
@@ -192,10 +174,9 @@ export function useWorkingChangesView({
     busy,
     loading,
     discardNotice: discardUndo.notice,
-    amendNotice: interrupted[0] && {
-      ...interrupted[0],
+    amendNotice: draft.notice && {
+      ...draft.notice,
       title: headMovedMessage,
-      dismiss: () => setInterrupted((previous) => previous.slice(1)),
     },
     error:
       conflicts.problem ??
