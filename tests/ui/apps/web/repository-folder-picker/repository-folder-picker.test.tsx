@@ -11,6 +11,31 @@ import { render } from "#tests-support/render.tsx";
 import { RepositoryFolderPicker } from "#web/features/repository-folder-picker/repository-folder-browser.tsx";
 
 describe("repository folder picker", () => {
+  it("clears the selection only when the filter hides the selected folder", async () => {
+    await renderPicker();
+    const picker = page.getByRole("dialog", { name: "Choose repository" });
+    const filter = picker.getByRole("textbox", {
+      name: "Filter current directory",
+    });
+    const open = picker.getByRole("button", { name: "Open repository" });
+
+    await picker
+      .getByRole("button", { name: /^storefront Repository/ })
+      .click();
+    await filter.fill("STORE");
+    await expect
+      .element(picker.getByRole("button", { name: "Open storefront" }))
+      .toBeEnabled();
+    await filter.fill("notes");
+    await expect.element(open).toBeDisabled();
+
+    await picker.getByRole("button", { name: /^notes-app Folder/ }).click();
+    await filter.fill("store");
+    await expect.element(open).toBeDisabled();
+    await filter.clear();
+    await expect.element(open).toBeDisabled();
+  });
+
   it("initializes a selected folder that holds no repository on the default branch", async () => {
     const { initialized, opened } = await renderPicker();
     const picker = page.getByRole("dialog", { name: "Choose repository" });

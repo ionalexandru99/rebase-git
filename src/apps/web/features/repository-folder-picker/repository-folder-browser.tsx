@@ -5,7 +5,7 @@ import {
   IconSearch,
   IconX,
 } from "@tabler/icons-react";
-import { type JSX, type ReactNode, useState } from "react";
+import type { JSX, ReactNode } from "react";
 import type { RepositoryCatalogEntry } from "#contracts/repository-catalog/repository-catalog.contract.ts";
 import { Button } from "#web/components/ui/button.tsx";
 import {
@@ -17,10 +17,7 @@ import {
 } from "#web/components/ui/dialog.tsx";
 import { Input } from "#web/components/ui/input.tsx";
 import { RepositoryDirectoryList } from "#web/features/repository-folder-picker/repository-directory-list.tsx";
-import {
-  filterDirectoryEntries,
-  folderName,
-} from "#web/features/repository-folder-picker/repository-folder-picker-state.ts";
+import { folderName } from "#web/features/repository-folder-picker/repository-folder-picker-state.ts";
 import {
   type FolderAction,
   type FolderPickerPurpose,
@@ -53,12 +50,7 @@ export function RepositoryFolderBrowser({
   readonly purpose: FolderPickerPurpose;
 }): JSX.Element {
   const browser = useFolderBrowser(environment, purpose);
-  const { directory, loading } = browser;
-  const [query, setQuery] = useState("");
-  const navigate = (path: string) => {
-    setQuery("");
-    browser.navigate(path);
-  };
+  const { directory, loading, navigate, query } = browser;
   const openParent = () => {
     if (directory?.parentPath !== undefined) navigate(directory.parentPath);
   };
@@ -124,7 +116,7 @@ export function RepositoryFolderBrowser({
           <Input
             aria-label="Filter current directory"
             className="h-8 pl-8 text-control sm:h-8"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => browser.filter(event.target.value)}
             placeholder="Filter"
             value={query}
           />
@@ -132,7 +124,7 @@ export function RepositoryFolderBrowser({
       </div>
 
       <RepositoryDirectoryList
-        entries={filterDirectoryEntries(directory?.entries ?? [], query)}
+        entries={browser.entries}
         error={browser.directoryError}
         filtering={query.trim() !== ""}
         loading={loading}

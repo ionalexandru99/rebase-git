@@ -10,6 +10,7 @@ import { catalogWith } from "#web/features/repository-catalog/use-repository-cat
 import {
   childPath,
   directoryListingError,
+  filterDirectoryEntries,
   repositorySelectionError,
 } from "#web/features/repository-folder-picker/repository-folder-picker-state.ts";
 import { useEnvironmentQuery } from "#web/platform/query/environment-query.ts";
@@ -40,6 +41,7 @@ export function useFolderBrowser(
   purpose: FolderPickerPurpose,
 ) {
   const [location, setLocation] = useState<string>();
+  const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<FolderSelection>(nothingSelected);
   const [branch, setBranch] = useState<string>();
   const listing = useDirectoryListing(location, environment.available);
@@ -91,6 +93,7 @@ export function useFolderBrowser(
   };
   const navigate = (path: string) => {
     reset();
+    setQuery("");
     setLocation(path);
     setSelection({ _tag: "Current" });
   };
@@ -123,6 +126,8 @@ export function useFolderBrowser(
     action,
     branch: initialBranch,
     directory,
+    entries: filterDirectoryEntries(directory?.entries ?? [], query),
+    query,
     newFolder: selection._tag === "NewFolder" ? selection.name : undefined,
     selectedPath,
     loading: environment.available && listing.isLoading,
@@ -139,6 +144,16 @@ export function useFolderBrowser(
           ? notCreatedMessage(initialize.failure)
           : undefined,
     navigate,
+    filter: (value: string) => {
+      setQuery(value);
+      if (
+        selectedEntry !== undefined &&
+        filterDirectoryEntries([selectedEntry], value).length === 0
+      ) {
+        reset();
+        setSelection(nothingSelected);
+      }
+    },
     select: (path: string) => {
       reset();
       setSelection({ _tag: "Folder", path });
