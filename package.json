@@ -6,11 +6,11 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ionalexandru99/rebase-git.git"
+    "url": "git+https://github.com/Ion-Alexandru-Cristian-PFA/rebase-git.git"
   },
-  "homepage": "https://github.com/ionalexandru99/rebase-git#readme",
+  "homepage": "https://github.com/Ion-Alexandru-Cristian-PFA/rebase-git#readme",
   "bugs": {
-    "url": "https://github.com/ionalexandru99/rebase-git/issues"
+    "url": "https://github.com/Ion-Alexandru-Cristian-PFA/rebase-git/issues"
   },
   "type": "module",
   "imports": {

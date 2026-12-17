@@ -36,7 +36,7 @@ export async function installedVersionDirectory(versions: string) {
 export function releasesUrl() {
   return (
     process.env.REBASE_RELEASE_BASE_URL ??
-    "https://github.com/ionalexandru99/rebase-git/releases"
+    "https://github.com/Ion-Alexandru-Cristian-PFA/rebase-git/releases"
   );
 }
 

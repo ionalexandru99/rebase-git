@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-releases="${REBASE_RELEASE_BASE_URL:-https://github.com/ionalexandru99/rebase-git/releases}"
+releases="${REBASE_RELEASE_BASE_URL:-https://github.com/Ion-Alexandru-Cristian-PFA/rebase-git/releases}"
 versions="$HOME/.rebase/runtime/versions"
 bin_dir="$HOME/.local/bin"
 

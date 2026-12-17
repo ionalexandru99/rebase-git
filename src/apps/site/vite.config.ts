@@ -22,7 +22,7 @@ async function releaseAssets(): Promise<readonly ReleaseAsset[]> {
     : "latest";
   const token = process.env.GITHUB_TOKEN;
   const response = await fetch(
-    `https://api.github.com/repos/ionalexandru99/rebase-git/releases/${release}`,
+    `https://api.github.com/repos/Ion-Alexandru-Cristian-PFA/rebase-git/releases/${release}`,
     { headers: token ? { authorization: `Bearer ${token}` } : {} },
   );
   if (!response.ok) {
