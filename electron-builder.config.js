@@ -59,7 +59,7 @@ export default {
   },
   publish: {
     provider: "github",
-    owner: "ionalexandru99",
+    owner: "Ion-Alexandru-Cristian-PFA",
     repo: "rebase-git",
   },
   afterAllArtifactBuild: notarizeDmg,

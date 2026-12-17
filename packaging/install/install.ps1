@@ -25,7 +25,7 @@ function Move-RebaseDirectory($source, $destination) {
   }
 }
 
-$releases = if ($env:REBASE_RELEASE_BASE_URL) { $env:REBASE_RELEASE_BASE_URL } else { "https://github.com/ionalexandru99/rebase-git/releases" }
+$releases = if ($env:REBASE_RELEASE_BASE_URL) { $env:REBASE_RELEASE_BASE_URL } else { "https://github.com/Ion-Alexandru-Cristian-PFA/rebase-git/releases" }
 $versions = Join-Path $env:USERPROFILE ".rebase\runtime\versions"
 $binDir = Join-Path $env:USERPROFILE ".rebase\bin"
 
