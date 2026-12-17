@@ -192,6 +192,7 @@ export function WorkingChanges({
 function AmendNotice({
   title,
   head,
+  unsaved,
   message,
   dismiss,
 }: NonNullable<WorkingChangesView["amendNotice"]>) {
@@ -208,7 +209,8 @@ function AmendNotice({
           heading={<h2 className="text-control font-medium">{title}</h2>}
           body={
             <p className="mt-1 text-body text-muted-foreground">
-              Your draft for <code>{head.slice(0, 8)}</code> is saved.
+              Your draft for <code>{head.slice(0, 8)}</code> is{" "}
+              {unsaved ? "not saved." : "saved."}
             </p>
           }
           dismiss={

@@ -170,6 +170,7 @@ export function useWorkingChangesView({
       } else if (begin() !== undefined) setAmend({ on: true });
     },
     draft: draft.draft,
+    draftWarning: draft.warning,
     editDraft: (next: CommitDraft) => draft.edit(next),
     busy,
     loading,

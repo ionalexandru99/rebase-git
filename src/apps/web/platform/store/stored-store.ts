@@ -1,12 +1,17 @@
 import { useMemo } from "react";
 import { createStore, type Store } from "#web/platform/store/store.ts";
 
+interface StoredStore<T> extends Store<T> {
+  readonly set: (next: T) => boolean;
+}
+
 export function createStoredStore<T>(
   key: string,
   decode: (saved: unknown) => T,
   options: { readonly followOtherWindows?: boolean } = {},
-): Store<T> {
+): StoredStore<T> {
   const store = createStore(read(key, decode));
+  let saved = true;
   const reload = (event: StorageEvent) => {
     if (event.key === key || event.key === null) store.set(read(key, decode));
   };
@@ -26,12 +31,16 @@ export function createStoredStore<T>(
       };
     },
     set: (next) => {
-      if (Object.is(next, store.getSnapshot())) return;
+      if (saved && Object.is(next, store.getSnapshot())) return true;
       store.set(next);
       try {
         if (next === null) localStorage.removeItem(key);
         else localStorage.setItem(key, JSON.stringify(next));
-      } catch {}
+        saved = true;
+      } catch {
+        saved = false;
+      }
+      return saved;
     },
   };
 }
@@ -39,7 +48,7 @@ export function createStoredStore<T>(
 export function useStoredStore<T>(
   key: string,
   decode: (saved: unknown) => T,
-): Store<T> {
+): StoredStore<T> {
   return useMemo(() => createStoredStore(key, decode), [key, decode]);
 }
 

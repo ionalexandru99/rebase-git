@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { RepositoryChanges } from "#contracts/repository-changes/repository-changes.contract.ts";
 import {
   createStoredStore,
@@ -24,8 +24,14 @@ export function useCommitDraft(
   changes: RepositoryChanges | undefined,
   settled: boolean,
 ) {
-  const store = useStoredStore(draftStorageKey(key, amendHead), decodeDraft);
-  const stored = useStore(store);
+  const storageKey = draftStorageKey(key, amendHead);
+  const store = useStoredStore(storageKey, decodeDraft);
+  const current = useStore(store);
+  const [unsaved, setUnsaved] = useState<Record<string, CommitDraft | null>>(
+    {},
+  );
+  const pending = unsaved[storageKey];
+  const stored = pending === undefined ? current : pending;
   const recovery = useStoredStore(
     `rebase:amend-recovery:v1:${key}`,
     decodeHeads,
@@ -46,26 +52,49 @@ export function useCommitDraft(
     if (head === undefined) return;
     for (const previous of heads) {
       if (previous === head) continue;
-      const saved = createStoredStore(
-        draftStorageKey(key, previous),
-        decodeDraft,
-      ).getSnapshot();
-      if (saved)
+      const previousKey = draftStorageKey(key, previous);
+      if (unsaved[previousKey] === null) continue;
+      const draft =
+        unsaved[previousKey] ??
+        createStoredStore(previousKey, decodeDraft).getSnapshot();
+      if (draft)
         return {
           head: previous,
-          message: [saved.subject, saved.description]
+          unsaved: Boolean(unsaved[previousKey]),
+          message: [draft.subject, draft.description]
             .filter(Boolean)
             .join("\n\n"),
         };
     }
-  }, [head, heads, key]);
+  }, [head, heads, key, unsaved]);
   const forget = (previous: string) =>
     recovery.set(recovery.getSnapshot().filter((item) => item !== previous));
   const stopAmend = () => {
     if (amendHead) forget(amendHead);
   };
+  const save = (draft: CommitDraft | null) => {
+    if (!store.set(draft)) {
+      setUnsaved({ ...unsaved, [storageKey]: draft });
+    } else if (Object.keys(unsaved).length > 0) {
+      recovery.set(recovery.getSnapshot());
+      setUnsaved(
+        Object.fromEntries(
+          Object.entries(unsaved).filter(
+            ([otherKey, other]) =>
+              otherKey !== storageKey &&
+              !createStoredStore(otherKey, decodeDraft).set(other),
+          ),
+        ),
+      );
+    }
+  };
   return {
     edited,
+    warning: pending
+      ? "Draft not saved"
+      : Object.values(unsaved).includes(null)
+        ? "Draft not cleared"
+        : "",
     stopAmend,
     notice: interrupted && {
       ...interrupted,
@@ -76,9 +105,9 @@ export function useCommitDraft(
       (amendHead && changes
         ? draftFromMessage(changes.message)
         : emptyCommitDraft),
-    edit: (draft: CommitDraft) => store.set(draft),
+    edit: save,
     clear: () => {
-      store.set(null);
+      save(null);
       stopAmend();
     },
   };

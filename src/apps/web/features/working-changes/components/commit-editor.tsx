@@ -13,6 +13,7 @@ type CommitEditorView = Pick<
   WorkingChangesView,
   | "changes"
   | "draft"
+  | "draftWarning"
   | "editDraft"
   | "amend"
   | "toggleAmend"
@@ -118,27 +119,32 @@ export function CommitEditor({
           view.editDraft({ ...draft, description: event.target.value })
         }
       />
-      <label className="flex items-center gap-2 py-1 text-control text-muted-foreground has-disabled:opacity-50">
-        <span className="relative grid size-4 shrink-0 place-items-center">
-          <input
-            type="checkbox"
-            className="peer size-4 appearance-none rounded-control border border-input bg-field outline-none checked:border-primary checked:bg-primary focus-visible:ring-2 focus-visible:ring-ring/30"
-            checked={amend}
-            disabled={
-              amend
-                ? !writable || busy
-                : disabled || changes?.head == null || blocked
-            }
-            onChange={(event) => view.toggleAmend(event.target.checked)}
-          />
-          <IconCheck
-            aria-hidden="true"
-            className="pointer-events-none absolute size-3 text-primary-foreground opacity-0 peer-checked:opacity-100"
-            stroke={3}
-          />
+      <div className="flex flex-wrap items-center justify-between gap-x-1">
+        <label className="flex items-center gap-2 py-1 text-control text-muted-foreground has-disabled:opacity-50">
+          <span className="relative grid size-4 shrink-0 place-items-center">
+            <input
+              type="checkbox"
+              className="peer size-4 appearance-none rounded-control border border-input bg-field outline-none checked:border-primary checked:bg-primary focus-visible:ring-2 focus-visible:ring-ring/30"
+              checked={amend}
+              disabled={
+                amend
+                  ? !writable || busy
+                  : disabled || changes?.head == null || blocked
+              }
+              onChange={(event) => view.toggleAmend(event.target.checked)}
+            />
+            <IconCheck
+              aria-hidden="true"
+              className="pointer-events-none absolute size-3 text-primary-foreground opacity-0 peer-checked:opacity-100"
+              stroke={3}
+            />
+          </span>
+          Amend last commit
+        </label>
+        <span aria-live="polite" className="text-meta text-warning">
+          {view.draftWarning}
         </span>
-        Amend last commit
-      </label>
+      </div>
       <Button
         className="w-full shrink-0 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
         aria-keyshortcuts="Control+Enter Meta+Enter"
