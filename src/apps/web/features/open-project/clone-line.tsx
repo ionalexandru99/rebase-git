@@ -1,6 +1,7 @@
 import { IconDownload, IconFolder } from "@tabler/icons-react";
-import { type JSX, useState } from "react";
+import { type JSX, useEffect, useRef, useState } from "react";
 import {
+  type CloneRepository,
   RepositoryCatalogApi,
   type RepositoryCatalogEntry,
 } from "#contracts/repository-catalog/repository-catalog.contract.ts";
@@ -19,14 +20,56 @@ export function cloneDestinationId(key: string) {
   return `${key}-destination`;
 }
 
+export type Clone = ReturnType<typeof useClone>;
+
+export function useClone(
+  showingUrl: string | undefined,
+  onShow: (repository: RepositoryCatalogEntry) => void,
+  onKeep: (repository: RepositoryCatalogEntry) => void,
+) {
+  const [running, setRunning] = useState<{
+    readonly input: CloneRepository;
+    readonly percent: number;
+  }>();
+  const showing = useRef(showingUrl);
+  useEffect(() => {
+    showing.current = showingUrl;
+    return () => {
+      showing.current = undefined;
+    };
+  }, [showingUrl]);
+  const command = useCommand(RepositoryCatalogApi.clone, {
+    progress: ({ percent }) =>
+      setRunning((current) => current && { ...current, percent }),
+    answers: catalogWith,
+  });
+  const start = async (url: string, path: string) => {
+    const input = { repositoryId: crypto.randomUUID(), url, path };
+    setRunning({ input, percent: 0 });
+    const result = await command.run(input);
+    setRunning(undefined);
+    if (result._tag !== "Ok") return;
+    if (showing.current === url) onShow(result.value);
+    else onKeep(result.value);
+  };
+  return {
+    running,
+    start,
+    cancel: command.cancel,
+    canRun: command.canRun && running === undefined,
+    failedUrl: command.input?.url,
+    failure: command.failure,
+  };
+}
+
 export function CloneLine({
   source,
+  clone,
   onClose,
-  onCloned,
 }: {
   readonly source: CloneSource;
+  readonly clone: Clone;
   readonly onClose: () => void;
-  readonly onCloned: (repository: RepositoryCatalogEntry) => void;
 }): JSX.Element {
   const defaults = useEnvironmentQuery(
     RepositoryCatalogApi.defaults,
@@ -36,37 +79,27 @@ export function CloneLine({
     },
   );
   const [path, setPath] = useState<string>();
-  const [percent, setPercent] = useState(0);
-  const [repositoryId] = useState(() => crypto.randomUUID());
   const [choosing, setChoosing] = useState(false);
-  const clone = useCommand(RepositoryCatalogApi.clone, {
-    progress: ({ percent }) => setPercent(percent),
-    answers: catalogWith,
-  });
   const destination =
     path ??
     (defaults.data === undefined
       ? ""
       : childPath(defaults.data.cloneFolder, source.name));
+  const running =
+    clone.running?.input.url === source.url ? clone.running : undefined;
   const failure =
-    clone.running ||
+    clone.failedUrl !== source.url ||
     clone.failure === undefined ||
     clone.failure._tag === "Cancelled"
       ? undefined
       : (notCreatedMessage(clone.failure) ?? describeFailure(clone.failure));
 
-  const start = async () => {
-    if (clone.running || destination.trim() === "") return;
-    setPercent(0);
-    const result = await clone.run({
-      repositoryId,
-      url: source.url,
-      path: destination.trim(),
-    });
-    if (result._tag === "Ok") onCloned(result.value);
+  const start = () => {
+    if (!clone.canRun || destination.trim() === "") return;
+    void clone.start(source.url, destination.trim());
   };
 
-  if (clone.running)
+  if (running !== undefined)
     return (
       <div className="flex items-center gap-3 pb-3">
         <div className="min-w-0 flex-1">
@@ -74,24 +107,24 @@ export function CloneLine({
             <span className="min-w-0 truncate text-foreground/85">
               Cloning into{" "}
               <span className="font-mono text-meta text-muted-foreground">
-                {destination}
+                {running.input.path}
               </span>
             </span>
             <span className="text-muted-foreground tabular-nums">
-              {percent}%
+              {running.percent}%
             </span>
           </div>
           <div
             aria-label={`Cloning ${source.name}`}
             aria-valuemax={100}
             aria-valuemin={0}
-            aria-valuenow={percent}
+            aria-valuenow={running.percent}
             className="h-[3px] overflow-hidden rounded-full bg-foreground/12"
             role="progressbar"
           >
             <div
               className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${percent}%` }}
+              style={{ width: `${running.percent}%` }}
             />
           </div>
         </div>
@@ -112,7 +145,7 @@ export function CloneLine({
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void start();
+          start();
         }}
       >
         <label

@@ -177,7 +177,7 @@ export function urlSource(query: string): CloneSource | undefined {
   const name = location?.split("/").at(-1);
   if (location === undefined || name === undefined || name === "")
     return undefined;
-  return { key: "clone:url", name, label: location, url };
+  return { key: `clone:url:${location}`, name, label: location, url };
 }
 
 function remoteLocation(url: string) {

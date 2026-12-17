@@ -1,13 +1,15 @@
 import { IconChevronDown, IconLink } from "@tabler/icons-react";
 import type { JSX, ReactNode } from "react";
-import type { RepositoryCatalogEntry } from "#contracts/repository-catalog/repository-catalog.contract.ts";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "#web/components/ui/collapsible.tsx";
 import { HiddenText } from "#web/components/ui/hidden-text.tsx";
-import { CloneLine } from "#web/features/open-project/clone-line.tsx";
+import {
+  type Clone,
+  CloneLine,
+} from "#web/features/open-project/clone-line.tsx";
 import {
   type CloneGroup,
   type CloneSource,
@@ -22,7 +24,7 @@ interface CloneSourceActions {
   readonly expandedKey: string | undefined;
   readonly onActivate: (key: string) => void;
   readonly onExpand: (key: string | undefined) => void;
-  readonly onCloned: (repository: RepositoryCatalogEntry) => void;
+  readonly clone: Clone;
 }
 
 export function HostRepositoriesGroup({
@@ -119,7 +121,7 @@ function CloneSourceRow({
   expandedKey,
   onActivate,
   onExpand,
-  onCloned,
+  clone,
 }: CloneSourceActions & {
   readonly source: CloneSource;
 }) {
@@ -168,9 +170,9 @@ function CloneSourceRow({
       </button>
       {expanded ? (
         <CloneLine
+          clone={clone}
           key={source.url}
           onClose={() => onExpand(undefined)}
-          onCloned={onCloned}
           source={source}
         />
       ) : null}

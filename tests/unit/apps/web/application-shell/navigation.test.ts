@@ -47,6 +47,23 @@ describe("shell navigation", () => {
     });
   });
 
+  it("adds a repository to the sidebar without leaving the current view", () => {
+    const state = openAll(payments);
+
+    const added = reduceNavigation(state, {
+      type: "add-repository",
+      repository: worker,
+    });
+
+    expect(added).toMatchObject({
+      projects: {
+        openRepositoryIds: [payments.id, worker.id],
+        selectedRepositoryId: payments.id,
+      },
+      workspaceView: "repository",
+    });
+  });
+
   it("shows Open project without clearing the selected repository", () => {
     const state = openAll(payments);
 
